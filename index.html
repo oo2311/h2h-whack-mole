@@ -510,6 +510,54 @@
   .rank-empty img{height:104px;width:110.3px;object-fit:contain;object-position:center bottom;margin-bottom:6px}
   .rank-status{margin:12px 0 0;color:var(--ink-soft);font-size:13.5px;font-weight:700;text-align:center;line-height:1.6}
   .rank-status:empty{display:none}
+  /* 排行榜：标题区和翻页区固定，只有榜单滚动；右上角叉键一直可见好点 */
+  #rankOverlay .sheet{display:flex;flex-direction:column;overflow:visible}
+  #rankOverlay .rank-scroll{min-height:0;overflow:auto;padding-bottom:4px}
+  /* 圆滚滚贴纸叉键：粉色圆底 + 白描边 + 粉色外圈，微微歪着贴在右上角 */
+  .rank-close-x{position:absolute;top:-14px;right:-10px;z-index:20;
+    width:48px;height:48px;min-height:48px;border-radius:50%;
+    background:linear-gradient(180deg,#ffc2d4,var(--pink-deep));color:#fff;
+    border:3.5px solid #fff;font-size:22px;font-weight:900;line-height:1;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 0 2.5px var(--pink),0 4px 0 #c94f6e,0 10px 20px rgba(201,79,110,.45);
+    transform:rotate(6deg);transition:transform .12s}
+  .rank-close-x:active{transform:scale(.9) rotate(6deg)}
+  /* 翻页：粉蓝圆滚滚贴纸按钮 + 一条圆角页码胶囊 */
+  .rank-pager{flex:none;margin-top:14px;display:flex;flex-direction:column;gap:9px}
+  .pager-main{display:flex;align-items:center;justify-content:center;gap:7px}
+  .pager-btn{min-height:46px;padding:8px 13px;border-radius:999px;border:3px solid #fff;
+    font-size:14.5px;font-weight:900;color:#fff;white-space:nowrap;
+    transition:transform .1s,box-shadow .1s,opacity .15s}
+  .pager-btn.prev{background:linear-gradient(180deg,#a5dcf2,var(--blue-deep));
+    box-shadow:0 0 0 2.5px var(--blue),0 4px 0 #2b7ba3,0 8px 16px rgba(61,155,196,.35)}
+  .pager-btn.next{background:linear-gradient(180deg,#ffb3c6,var(--pink-deep));
+    box-shadow:0 0 0 2.5px var(--pink),0 4px 0 #c94f6e,0 8px 16px rgba(242,109,141,.35)}
+  .pager-btn:active{transform:translateY(3px)}
+  .pager-btn.prev:active{box-shadow:0 0 0 2.5px var(--blue),0 1px 0 #2b7ba3}
+  .pager-btn.next:active{box-shadow:0 0 0 2.5px var(--pink),0 1px 0 #c94f6e}
+  .pager-btn[disabled]{opacity:.42;filter:grayscale(.55);pointer-events:none}
+  .pager-info{font-family:"Baloo 2","Noto Sans SC",sans-serif;font-weight:800;font-size:14px;
+    color:#c94f6e;background:var(--pink-soft);border:3px solid #fff;border-radius:999px;
+    padding:7px 10px;white-space:nowrap;
+    box-shadow:0 0 0 2.5px var(--pink),0 4px 0 rgba(242,109,141,.4)}
+  .pager-pages{display:flex;width:100%;gap:2px;padding:4px;border-radius:999px;
+    background:var(--blue-soft);border:3px solid #fff;
+    box-shadow:0 0 0 2.5px var(--blue),0 4px 0 rgba(61,155,196,.35)}
+  .page-num{flex:1;min-width:0;height:37px;min-height:37px;border-radius:999px;
+    font-family:"Baloo 2",sans-serif;font-weight:800;font-size:15px;color:#2b7ba3;
+    display:flex;align-items:center;justify-content:center;transition:transform .12s}
+  .page-num:active{transform:scale(.88)}
+  .page-num[aria-current="page"]{background:linear-gradient(180deg,#ffb3c6,var(--pink-deep));
+    color:#fff;border:2.5px solid #fff;box-shadow:0 0 0 2px var(--pink),0 3px 0 #c94f6e;
+    transform:scale(1.14)}
+  @media (prefers-color-scheme:dark){
+    .page-num{color:#a5dcf2}
+    .pager-info{color:#ffb3c6}
+  }
+  @media (max-width:380px){
+    .pager-btn{padding:8px 10px;font-size:14px}
+    .pager-info{padding:6px 8px;font-size:13.5px}
+  }
   .btn[disabled]{opacity:.6}
   @media (prefers-reduced-motion:reduce){
     .mole{transition-duration:.01s}.char-card,.mode-card,.btn,.start-btn{transition:none}
@@ -756,15 +804,23 @@ document.addEventListener('error',function(e){
 <!-- 排行榜 -->
 <div class="overlay" id="rankOverlay">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rankTitle">
+    <button type="button" class="rank-close-x" id="rankCloseX" aria-label="关闭排行榜">✕</button>
     <div class="party plain">
       <h2 id="rankTitle" style="font-size:30px">🏆 挑战模式排行榜</h2>
       <p class="reason">只有挑战模式的成绩会上榜哦 · 大家共享的前 100 名</p>
       <div class="logo-row" role="img" aria-label="Hearts2Hearts 团标"><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-cover" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-geo" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-blob" width="100%" height="100%"></use></svg></span></div>
     </div>
-    <p class="rank-status" id="rankStatus" role="status"></p>
-    <div class="rank-list" id="rankList"></div>
-    <div class="btns">
-      <button class="btn btn-primary" id="rankCloseBtn">关闭</button>
+    <div class="rank-scroll" id="rankScroll">
+      <p class="rank-status" id="rankStatus" role="status"></p>
+      <div class="rank-list" id="rankList"></div>
+    </div>
+    <div class="rank-pager" id="rankPager" style="display:none">
+      <div class="pager-main">
+        <button type="button" class="pager-btn prev" id="rankPrevBtn">‹ 上一页</button>
+        <span class="pager-info" id="rankPageInfo">第 1 / 1 页</span>
+        <button type="button" class="pager-btn next" id="rankNextBtn">下一页 ›</button>
+      </div>
+      <div class="pager-pages" id="rankPageNums" role="navigation" aria-label="排行榜页码"></div>
     </div>
   </div>
 </div>
@@ -1602,7 +1658,7 @@ function submitRank(){
     try{ blip(1046,.18,'triangle',.09); }catch(e){}
     /* 直接打开排行榜，让玩家亲眼看见自己那一行（高亮） */
     setTimeout(function(){
-      if($('resultOverlay').classList.contains('show')) openRank(prefetched);
+      if($('resultOverlay').classList.contains('show')) openRank(prefetched,true);
     },650);
   }
   postCloudEntry(entry).then(function(){
@@ -1641,49 +1697,99 @@ $('playerName').addEventListener('keydown',function(e){
   if(e.key==='Enter'){ e.preventDefault(); submitRank(); }
 });
 var rankFetchSeq=0;
-function renderRank(arr){
-  var list=$('rankList');
-  if(!arr.length){
+/* 排行榜分页：每页 10 名，前 100 名共 10 页 */
+var RANK_PAGE_SIZE=10;
+var rankEntries=[], rankPage=1;
+function rankTotalPages(){
+  return Math.max(1,Math.ceil(rankEntries.length/RANK_PAGE_SIZE));
+}
+function renderRank(arr,focusMe){
+  rankEntries=(arr||[]).slice(0,RANK_MAX);
+  if(focusMe&&lastEntryId){
+    /* 提交后自动打开榜：直接跳到本人所在页 */
+    var idx=rankEntries.findIndex(function(e){ return e.id===lastEntryId; });
+    if(idx>=0) rankPage=Math.floor(idx/RANK_PAGE_SIZE)+1;
+  }
+  rankPage=Math.min(Math.max(1,rankPage),rankTotalPages());
+  renderRankPage(focusMe);
+}
+function renderRankPage(focusMe){
+  var list=$('rankList'), pager=$('rankPager');
+  if(!rankEntries.length){
+    pager.style.display='none';
     list.innerHTML='<div class="rank-empty"><img class="ch-tuanwa" src="'+imgSrc('tuanwa')+'" alt="团娃" /><br>'
       +'排行榜还空着呢～<br>打一局挑战模式，第一个上榜吧！🍀</div>';
     return;
   }
+  var total=rankTotalPages();
+  rankPage=Math.min(Math.max(1,rankPage),total);
+  var start=(rankPage-1)*RANK_PAGE_SIZE;
   var medals=['🥇','🥈','🥉'];
-  list.innerHTML=arr.slice(0,RANK_MAX).map(function(e,i){
+  list.innerHTML=rankEntries.slice(start,start+RANK_PAGE_SIZE).map(function(e,j){
+    var i=start+j;
     var ava=e.avatar&&charById(e.avatar)
       ? '<img class="ch-'+e.avatar+'" src="'+imgSrc(e.avatar)+'" alt="'+charById(e.avatar).name+'" />'
       : '<span class="none-ico">♡</span>';
     var tgs=(e.targets||[]).map(function(id){
       var c=charById(id); if(!c) return '';
-      return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+((e.perChar&&e.perChar[id])||0)+'</span>';
+      return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+(Math.floor(Number(e.perChar&&e.perChar[id]))||0)+'</span>';
     }).join('');
     return '<div class="rank-row'+(e.id&&e.id===lastEntryId?' me':'')+'">'
       +'<span class="no">'+(medals[i]||(i+1))+'</span>'
       +'<span class="ava">'+ava+'</span>'
       +'<span class="mid"><span class="rname">'+escapeHtml(e.name)+'</span>'
       +'<span class="targets">'+tgs+'</span></span>'
-      +'<span class="rscore"><b>'+e.score+'</b><span>共击打 '+e.hits+' 下</span></span></div>';
+      +'<span class="rscore"><b>'+(Math.floor(Number(e.score))||0)+'</b><span>共击打 '+(Math.floor(Number(e.hits))||0)+' 下</span></span></div>';
   }).join('');
-  /* 自己那一行滚到眼前，不用在长榜里翻找 */
-  var me=list.querySelector('.rank-row.me');
+  pager.style.display='flex';
+  $('rankPageInfo').textContent='第 '+rankPage+' / '+total+' 页';
+  $('rankPrevBtn').disabled=rankPage<=1;
+  $('rankNextBtn').disabled=rankPage>=total;
+  var nums='';
+  for(var p=1;p<=total;p++){
+    nums+='<button type="button" class="page-num" data-page="'+p+'"'
+      +(p===rankPage?' aria-current="page"':'')
+      +' aria-label="第 '+p+' 页">'+p+'</button>';
+  }
+  $('rankPageNums').innerHTML=nums;
+  /* 本人那一行滚到眼前高亮着，不用在这一页里翻找；翻页则回到页首 */
+  var me=focusMe?list.querySelector('.rank-row.me'):null;
   if(me&&$('rankOverlay').classList.contains('show'))
     setTimeout(function(){ me.scrollIntoView({block:'center'}); },60);
+  else
+    $('rankScroll').scrollTop=0;
 }
-function openRank(prefetched){
+function goRankPage(p){
+  var total=rankTotalPages();
+  p=Math.min(Math.max(1,p),total);
+  if(p===rankPage) return;
+  rankPage=p;
+  renderRankPage(false);
+}
+$('rankPrevBtn').addEventListener('click',function(){ goRankPage(rankPage-1); });
+$('rankNextBtn').addEventListener('click',function(){ goRankPage(rankPage+1); });
+$('rankPageNums').addEventListener('click',function(e){
+  var b=e.target;
+  while(b&&b!==this&&!(b.dataset&&b.dataset.page)) b=b.parentNode;
+  if(b&&b.dataset&&b.dataset.page) goRankPage(parseInt(b.dataset.page,10));
+});
+function openRank(prefetched,focusMe){
   var seq=++rankFetchSeq;
   var status=$('rankStatus');
+  if(!focusMe) rankPage=1;
   $('rankOverlay').classList.add('show');
-  $('rankOverlay').querySelector('.sheet').scrollTop=0;
+  $('rankScroll').scrollTop=0;
   if(Array.isArray(prefetched)){
     status.textContent='';
-    renderRank(mergeRank(prefetched,loadRank()));
+    renderRank(mergeRank(prefetched,loadRank()),focusMe);
     return;
   }
   var local=loadRank();
   if(local.length){
-    renderRank(local);
+    renderRank(local,focusMe);
     status.textContent='正在拉取大家的排行榜…💗';
   }else{
+    $('rankPager').style.display='none';
     $('rankList').innerHTML='<div class="rank-empty">正在拉取大家的排行榜…💗</div>';
     status.textContent='';
   }
@@ -1697,11 +1803,11 @@ function openRank(prefetched){
       .slice(0,30)
       .forEach(function(e){ postCloudEntry(e).catch(function(){}); });
     status.textContent='';
-    renderRank(mergeRank(cloud,local));
+    renderRank(mergeRank(cloud,local),focusMe);
   },function(){
     if(seq!==rankFetchSeq) return;
     status.textContent='网络没连上，先给你看这台手机上的记录；联网后重新打开，就能看到大家的排行榜啦 💗';
-    renderRank(local);
+    renderRank(local,focusMe);
   });
 }
 function escapeHtml(s){
@@ -1709,7 +1815,7 @@ function escapeHtml(s){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
   });
 }
-$('rankCloseBtn').addEventListener('click',function(){ $('rankOverlay').classList.remove('show'); });
+$('rankCloseX').addEventListener('click',function(){ $('rankOverlay').classList.remove('show'); });
 $('resultRankBtn').addEventListener('click',function(){ openRank(); });
 
 /* ============ 按钮 ============ */
