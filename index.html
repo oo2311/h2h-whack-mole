@@ -709,7 +709,7 @@ document.addEventListener('error',function(e){
       <button class="mode-card regular" data-mode="regular" aria-pressed="false">
         <span class="mbadge">🍀</span>
         <span class="mname">常规模式</span>
-        <span class="mdesc">45 秒倒计时 · 节奏轻快<br>偶尔两只一起冒，停留刚好<br>时间到结算，不进排行榜</span>
+        <span class="mdesc">45 秒倒计时 · 节奏慢慢的<br>偶尔两只一起冒，停留久一点<br>时间到结算，不进排行榜</span>
         <svg class="btn-deco" aria-hidden="true"><use href="#y2k-key" width="100%" height="100%"></use></svg>
       </button>
       <button class="mode-card challenge" data-mode="challenge" aria-pressed="true">
@@ -908,8 +908,8 @@ var _tw=new Image(); _tw.src=imgSrc('tuanwa');
 
 /* ============ 模式 ============ */
 var MODES = {
-  /* 常规：45 秒倒计时，时间到结算，不进排行榜；节奏轻快（冒出间隔/停留都比挑战长一截，适合练手） */
-  regular:{label:'常规模式', time:45, spawn:[720,540], up:[1150,880], double:.28, triple:.04, ranked:false},
+  /* 常规：45 秒倒计时，时间到结算，不进排行榜；节奏慢慢的（冒出间隔/停留都比挑战长一截，适合练手） */
+  regular:{label:'常规模式', time:45, spawn:[880,680], up:[1400,1100], double:.20, triple:.02, ranked:false},
   /* 挑战：不计时，速度更快、同时冒出更多，3 颗爱心灭完结束，进排行榜 */
   challenge:{label:'挑战模式', time:0, spawn:[620,400], up:[950,650], double:.55, triple:.2, ranked:true}
 };
