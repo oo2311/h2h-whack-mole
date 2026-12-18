@@ -462,6 +462,29 @@
   .avatar-opt .none-ico{height:46px;display:flex;align-items:center;font-size:24px;color:var(--pink)}
   .avatar-opt[aria-pressed="true"]{border-color:var(--pink-deep);transform:scale(1.05);color:var(--pink-deep)}
   .rank-form .btn{width:100%;margin-top:13px}
+  /* 上榜按钮钉在结算页底部，填完名字不用往下滑就能点到 */
+  #submitRankBtn{position:sticky;bottom:10px;z-index:3;min-height:54px;font-size:17px;
+    box-shadow:0 5px 0 #c94f6e,0 14px 26px rgba(201,79,110,.45)}
+  @media (max-height:920px){
+    .sheet .party{height:62px}
+    .locket{margin-top:-34px}
+    .locket-side{width:112px;height:102px}
+    .locket .hero-char{height:92px;width:97.6px;margin-left:-48px;top:5px}
+    .sheet h2{font-size:24px}
+    .sheet .stars{font-size:22px}
+    .sheet .big-score{font-size:42px}
+    .sheet .stats{margin-top:5px}
+    .sheet .stats b{font-size:19px}
+    .per-char{margin-top:6px}
+    .per-char .pc img{height:42px;width:44.6px}
+    .logo-row{margin-top:8px}
+    .logo-row .lr{width:32px;height:32px}
+    .rank-form{margin-top:10px;padding:11px 12px 10px}
+    .rank-form label{margin:8px 2px 5px}
+    .avatar-opt img{height:38px}
+    .avatar-opt .none-ico{height:36px}
+    .avatar-opt::before{width:42px;height:39px}
+  }
   .rank-done{margin-top:14px;font-weight:900;color:var(--pink-deep);font-size:15.5px}
   .regular-note{margin-top:14px;color:var(--ink-soft);font-size:13.5px;line-height:1.6}
 
@@ -1289,7 +1312,10 @@ function endGame(reason){
   $('regularNote').style.display=ranked?'none':'block';
   $('rankDone').style.display='none';
   if(ranked) buildAvatarPicker();
-  setTimeout(function(){ $('resultOverlay').classList.add('show'); },480);
+  setTimeout(function(){
+    $('resultOverlay').querySelector('.sheet').scrollTop=0;
+    $('resultOverlay').classList.add('show');
+  },480);
 }
 function stopTimers(){ clearTimeout(spawnTimer); clearInterval(tickTimer); clearInterval(countdownTimer); }
 
@@ -1404,15 +1430,22 @@ function swingStick(e){
 
 /* ============ 排行榜（只收挑战模式，保存在这台设备上） ============ */
 var RANK_KEY='h2h-whack-leaderboard-v1';
+var memRank=null; /* 浏览器不让存时先记在内存里，至少这一局能看见自己上榜 */
 function loadRank(){
   try{
     var raw=localStorage.getItem(RANK_KEY);
     var arr=raw?JSON.parse(raw):[];
-    return Array.isArray(arr)?arr:[];
-  }catch(e){ return []; }
+    if(Array.isArray(arr)&&arr.length) return arr;
+  }catch(e){}
+  return memRank?memRank.slice():[];
 }
 function saveRank(arr){
-  try{ localStorage.setItem(RANK_KEY, JSON.stringify(arr.slice(0,50))); }catch(e){}
+  memRank=arr.slice(0,50);
+  try{
+    localStorage.setItem(RANK_KEY, JSON.stringify(memRank));
+    var back=JSON.parse(localStorage.getItem(RANK_KEY)||'[]');
+    return Array.isArray(back)&&back.length===memRank.length;
+  }catch(e){ return false; }
 }
 function buildAvatarPicker(){
   avatarChoice=null;
@@ -1439,7 +1472,7 @@ function buildAvatarPicker(){
     blip(880,.07,'sine',.05);
   }
 }
-$('submitRankBtn').addEventListener('click',function(){
+function submitRank(){
   if(rankSubmitted) return;
   rankSubmitted=true;
   var name=$('playerName').value.trim().slice(0,12)||'匿名小哈啾';
@@ -1451,14 +1484,23 @@ $('submitRankBtn').addEventListener('click',function(){
   };
   var arr=loadRank(); arr.push(entry);
   arr.sort(function(a,b){ return b.score-a.score || b.hits-a.hits; });
-  saveRank(arr);
+  var saved=saveRank(arr);
   lastEntryId=entry.id;
   var rank=arr.findIndex(function(e){return e.id===entry.id})+1;
   $('rankForm').style.display='none';
   var done=$('rankDone');
   done.style.display='block';
-  done.textContent='🎉 '+name+' 上榜啦，目前第 '+rank+' 名！';
+  done.textContent='🎉 '+name+' 上榜啦，目前第 '+rank+' 名！'
+    +(saved?'':'（这个浏览器没让存住，关掉页面会不见哦）');
   blip(1046,.18,'triangle',.09);
+  /* 直接打开排行榜，让玩家亲眼看见自己那一行 */
+  setTimeout(function(){
+    if($('resultOverlay').classList.contains('show')) openRank();
+  },700);
+}
+$('submitRankBtn').addEventListener('click',submitRank);
+$('playerName').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){ e.preventDefault(); submitRank(); }
 });
 function openRank(){
   var arr=loadRank();
@@ -1484,6 +1526,7 @@ function openRank(){
         +'<span class="rscore"><b>'+e.score+'</b><span>共击打 '+e.hits+' 下</span></span></div>';
     }).join('');
   }
+  $('rankOverlay').querySelector('.sheet').scrollTop=0;
   $('rankOverlay').classList.add('show');
 }
 function escapeHtml(s){
