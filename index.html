@@ -522,7 +522,7 @@
     box-shadow:0 0 0 2.5px var(--pink),0 4px 0 #c94f6e,0 10px 20px rgba(201,79,110,.45);
     transform:rotate(6deg);transition:transform .12s}
   .rank-close-x:active{transform:scale(.9) rotate(6deg)}
-  /* 翻页：粉蓝圆滚滚贴纸按钮 + 一条圆角页码胶囊 */
+  /* 翻页：上一页 / 下一页 + 点中间页码选页（不要底部页码条） */
   .rank-pager{flex:none;margin-top:14px;display:flex;flex-direction:column;gap:9px}
   .pager-main{display:flex;align-items:center;justify-content:center;gap:7px}
   .pager-btn{min-height:46px;padding:8px 13px;border-radius:999px;border:3px solid #fff;
@@ -536,23 +536,34 @@
   .pager-btn.prev:active{box-shadow:0 0 0 2.5px var(--blue),0 1px 0 #2b7ba3}
   .pager-btn.next:active{box-shadow:0 0 0 2.5px var(--pink),0 1px 0 #c94f6e}
   .pager-btn[disabled]{opacity:.42;filter:grayscale(.55);pointer-events:none}
+  .pager-info-wrap{position:relative;display:inline-flex}
   .pager-info{font-family:"Baloo 2","Noto Sans SC",sans-serif;font-weight:800;font-size:14px;
     color:#c94f6e;background:var(--pink-soft);border:3px solid #fff;border-radius:999px;
-    padding:7px 10px;white-space:nowrap;
-    box-shadow:0 0 0 2.5px var(--pink),0 4px 0 rgba(242,109,141,.4)}
-  .pager-pages{display:flex;width:100%;gap:2px;padding:4px;border-radius:999px;
+    padding:7px 10px;white-space:nowrap;min-height:46px;cursor:pointer;
+    box-shadow:0 0 0 2.5px var(--pink),0 4px 0 rgba(242,109,141,.4);
+    transition:transform .1s}
+  .pager-info:active{transform:translateY(3px) scale(.96)}
+  /* 点中间页码弹出的选页小圆按钮 */
+  .pager-menu{position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);
+    z-index:30;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;
+    width:max-content;max-width:min(290px,82vw);padding:12px;border-radius:26px;
+    background:var(--card,#fff);border:3px solid #fff;
+    box-shadow:0 0 0 2.5px var(--pink),0 6px 0 rgba(242,109,141,.35),0 16px 34px rgba(201,79,110,.30)}
+  .pager-menu[hidden]{display:none}
+  .pager-menu::after{content:"";position:absolute;left:50%;bottom:-9px;width:16px;height:16px;
+    transform:translateX(-50%) rotate(45deg);background:var(--card,#fff);
+    border-right:3px solid #fff;border-bottom:3px solid #fff;border-radius:0 0 5px 0}
+  .page-pick{position:relative;z-index:1;width:44px;height:44px;min-height:44px;border-radius:50%;
+    font-family:"Baloo 2",sans-serif;font-weight:800;font-size:16px;color:#2b7ba3;
     background:var(--blue-soft);border:3px solid #fff;
-    box-shadow:0 0 0 2.5px var(--blue),0 4px 0 rgba(61,155,196,.35)}
-  .page-num{flex:1;min-width:0;height:37px;min-height:37px;border-radius:999px;
-    font-family:"Baloo 2",sans-serif;font-weight:800;font-size:15px;color:#2b7ba3;
+    box-shadow:0 0 0 2px var(--blue),0 3px 0 rgba(61,155,196,.45);
     display:flex;align-items:center;justify-content:center;transition:transform .12s}
-  .page-num:active{transform:scale(.88)}
-  .page-num[aria-current="page"]{background:linear-gradient(180deg,#ffb3c6,var(--pink-deep));
-    color:#fff;border:2.5px solid #fff;box-shadow:0 0 0 2px var(--pink),0 3px 0 #c94f6e;
-    transform:scale(1.14)}
+  .page-pick:active{transform:scale(.88)}
+  .page-pick[aria-current="page"]{background:linear-gradient(180deg,#ffb3c6,var(--pink-deep));
+    color:#fff;box-shadow:0 0 0 2.5px var(--pink),0 3px 0 #c94f6e;transform:scale(1.1)}
   @media (prefers-color-scheme:dark){
-    .page-num{color:#a5dcf2}
-    .pager-info{color:#ffb3c6}
+      .pager-info{color:#ffb3c6}
+      .page-pick{color:#a5dcf2}
   }
   @media (max-width:380px){
     .pager-btn{padding:8px 10px;font-size:14px}
@@ -817,10 +828,12 @@ document.addEventListener('error',function(e){
     <div class="rank-pager" id="rankPager" style="display:none">
       <div class="pager-main">
         <button type="button" class="pager-btn prev" id="rankPrevBtn">‹ 上一页</button>
-        <span class="pager-info" id="rankPageInfo">第 1 / 1 页</span>
+        <span class="pager-info-wrap" id="rankPageWrap">
+          <button type="button" class="pager-info" id="rankPageInfo" aria-haspopup="true" aria-expanded="false" aria-label="选择页数">第 1 / 1 页 ▾</button>
+          <span class="pager-menu" id="rankPageMenu" role="menu" aria-label="选择页数" hidden></span>
+        </span>
         <button type="button" class="pager-btn next" id="rankNextBtn">下一页 ›</button>
       </div>
-      <div class="pager-pages" id="rankPageNums" role="navigation" aria-label="排行榜页码"></div>
     </div>
   </div>
 </div>
@@ -1742,16 +1755,17 @@ function renderRankPage(focusMe){
       +'<span class="rscore"><b>'+(Math.floor(Number(e.score))||0)+'</b><span>共击打 '+(Math.floor(Number(e.hits))||0)+' 下</span></span></div>';
   }).join('');
   pager.style.display='flex';
-  $('rankPageInfo').textContent='第 '+rankPage+' / '+total+' 页';
+  $('rankPageInfo').textContent='第 '+rankPage+' / '+total+' 页 ▾';
   $('rankPrevBtn').disabled=rankPage<=1;
   $('rankNextBtn').disabled=rankPage>=total;
-  var nums='';
+  var picks='';
   for(var p=1;p<=total;p++){
-    nums+='<button type="button" class="page-num" data-page="'+p+'"'
+    picks+='<button type="button" class="page-pick" data-page="'+p+'"'
       +(p===rankPage?' aria-current="page"':'')
-      +' aria-label="第 '+p+' 页">'+p+'</button>';
+      +' aria-label="跳到第 '+p+' 页">'+p+'</button>';
   }
-  $('rankPageNums').innerHTML=nums;
+  $('rankPageMenu').innerHTML=picks;
+  closeRankPageMenu();
   /* 本人那一行滚到眼前高亮着，不用在这一页里翻找；翻页则回到页首 */
   var me=focusMe?list.querySelector('.rank-row.me'):null;
   if(me&&$('rankOverlay').classList.contains('show'))
@@ -1768,10 +1782,33 @@ function goRankPage(p){
 }
 $('rankPrevBtn').addEventListener('click',function(){ goRankPage(rankPage-1); });
 $('rankNextBtn').addEventListener('click',function(){ goRankPage(rankPage+1); });
-$('rankPageNums').addEventListener('click',function(e){
+function closeRankPageMenu(){
+  var m=$('rankPageMenu'); if(m) m.hidden=true;
+  var b=$('rankPageInfo'); if(b) b.setAttribute('aria-expanded','false');
+}
+$('rankPageInfo').addEventListener('click',function(e){
+  e.stopPropagation();
+  var m=$('rankPageMenu');
+  var open=m.hidden;
+  m.hidden=!open;
+  this.setAttribute('aria-expanded',open?'true':'false');
+});
+$('rankPageMenu').addEventListener('click',function(e){
+  e.stopPropagation();
   var b=e.target;
   while(b&&b!==this&&!(b.dataset&&b.dataset.page)) b=b.parentNode;
-  if(b&&b.dataset&&b.dataset.page) goRankPage(parseInt(b.dataset.page,10));
+  if(b&&b.dataset&&b.dataset.page){
+    var target=parseInt(b.dataset.page,10);
+    closeRankPageMenu();
+    goRankPage(target);
+  }
+});
+document.addEventListener('click',function(e){
+  var w=$('rankPageWrap');
+  if(w&&!w.contains(e.target)) closeRankPageMenu();
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape') closeRankPageMenu();
 });
 function openRank(prefetched,focusMe){
   var seq=++rankFetchSeq;
@@ -1815,7 +1852,7 @@ function escapeHtml(s){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
   });
 }
-$('rankCloseX').addEventListener('click',function(){ $('rankOverlay').classList.remove('show'); });
+$('rankCloseX').addEventListener('click',function(){ closeRankPageMenu(); $('rankOverlay').classList.remove('show'); });
 $('resultRankBtn').addEventListener('click',function(){ openRank(); });
 
 /* ============ 按钮 ============ */
