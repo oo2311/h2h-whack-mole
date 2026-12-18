@@ -910,8 +910,8 @@ var _tw=new Image(); _tw.src=imgSrc('tuanwa');
 var MODES = {
   /* 常规：45 秒倒计时，时间到结算，不进排行榜；节奏慢慢的（冒出间隔/停留都比挑战长一截，适合练手） */
   regular:{label:'常规模式', time:45, spawn:[880,680], up:[1400,1100], double:.20, triple:.02, ranked:false},
-  /* 挑战：不计时，速度更快、同时冒出更多，3 颗爱心灭完结束，进排行榜 */
-  challenge:{label:'挑战模式', time:0, spawn:[620,400], up:[950,650], double:.55, triple:.2, ranked:true}
+  /* 挑战：不计时，速度更快、同时冒出更多，3 颗爱心灭完结束，进排行榜（难度稍微调低：冒出间隔/停留都放宽一成多，双出三出少一点） */
+  challenge:{label:'挑战模式', time:0, spawn:[680,470], up:[1050,760], double:.48, triple:.15, ranked:true}
 };
 var modeKey='challenge';
 var selectedIds=['bingping'];
