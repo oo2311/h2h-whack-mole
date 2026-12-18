@@ -508,6 +508,9 @@
   .rank-row .rscore span{display:block;font-size:11.5px;color:var(--ink-soft);font-weight:700;margin-top:2px}
   .rank-empty{padding:22px 8px 8px;color:var(--ink-soft);font-size:14.5px;line-height:1.7}
   .rank-empty img{height:104px;width:110.3px;object-fit:contain;object-position:center bottom;margin-bottom:6px}
+  .rank-status{margin:12px 0 0;color:var(--ink-soft);font-size:13.5px;font-weight:700;text-align:center;line-height:1.6}
+  .rank-status:empty{display:none}
+  .btn[disabled]{opacity:.6}
   @media (prefers-reduced-motion:reduce){
     .mole{transition-duration:.01s}.char-card,.mode-card,.btn,.start-btn{transition:none}
     .float-score,.burst i,.burst .ring,.rain,#stick.swing,.sheet,.hearts .pop,.char-card.shake,.sheet .hero-char,#comboVal.hot,.countdown.pop{animation-duration:.01s}
@@ -755,9 +758,10 @@ document.addEventListener('error',function(e){
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rankTitle">
     <div class="party plain">
       <h2 id="rankTitle" style="font-size:30px">🏆 挑战模式排行榜</h2>
-      <p class="reason">只有挑战模式的成绩会上榜哦 · 前 100 名</p>
+      <p class="reason">只有挑战模式的成绩会上榜哦 · 大家共享的前 100 名</p>
       <div class="logo-row" role="img" aria-label="Hearts2Hearts 团标"><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-cover" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-geo" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-blob" width="100%" height="100%"></use></svg></span></div>
     </div>
+    <p class="rank-status" id="rankStatus" role="status"></p>
     <div class="rank-list" id="rankList"></div>
     <div class="btns">
       <button class="btn btn-primary" id="rankCloseBtn">关闭</button>
@@ -1428,12 +1432,65 @@ function swingStick(e){
   setTimeout(function(){el.remove()},580);
 }
 
-/* ============ 排行榜（只收挑战模式，保存在这台设备上） ============ */
+/* ============ 排行榜（只收挑战模式，大家共享前 100 名） ============
+   云端用 MantleDB 免费后端：每条成绩存一个 scores/<id>，
+   打开排行榜时拉全量、排序取前 100 显示；云端连不上时回退本机记录并提示。
+   本机也存一份：提交时断网先记本机，下次打开排行榜自动补传云端。 */
 var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
+var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
+var CLOUD_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0';
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
-  return arr.sort(function(a,b){ return (b.score||0)-(a.score||0) || (b.hits||0)-(a.hits||0); });
+  return arr.sort(function(a,b){
+    return (b.score||0)-(a.score||0) || (b.hits||0)-(a.hits||0)
+      || String(a.date||'').localeCompare(String(b.date||''));
+  });
+}
+/* 云端公开可写，读回来的每条都要验：分数/击打是合理数字、
+   分数不超过每下满分（金色蛋糕狂热 100 分/下）、名字截断、
+   头像/目标只认已知角色。验不过直接丢，不让脏数据占榜或注入页面。 */
+function sanitizeEntry(e,fallbackId){
+  if(!e||typeof e!=='object') return null;
+  var score=Math.floor(Number(e.score)), hits=Math.floor(Number(e.hits));
+  if(!isFinite(score)||!isFinite(hits)) return null;
+  if(score<0||hits<0||score>999999||hits>99999) return null;
+  if(score>hits*100) return null;
+  var id=(typeof e.id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(e.id))?e.id
+    :((typeof fallbackId==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(fallbackId))?fallbackId:null);
+  var name=(typeof e.name==='string'?e.name.trim():'').slice(0,12)||'匿名小哈啾';
+  var avatar=(typeof e.avatar==='string'&&charById(e.avatar))?e.avatar:null;
+  var targets=[], perChar={};
+  if(Array.isArray(e.targets)){
+    e.targets.forEach(function(t){
+      if(typeof t==='string'&&charById(t)&&t!=='tuanwa'&&targets.indexOf(t)<0&&targets.length<3) targets.push(t);
+    });
+  }
+  if(e.perChar&&typeof e.perChar==='object'){
+    targets.forEach(function(t){
+      var n=Math.floor(Number(e.perChar[t]));
+      perChar[t]=(isFinite(n)&&n>0)?Math.min(n,hits):0;
+    });
+  }
+  var combo=Math.floor(Number(e.combo));
+  combo=(isFinite(combo)&&combo>0)?Math.min(combo,hits):0;
+  var date=(typeof e.date==='string'&&!isNaN(Date.parse(e.date)))?e.date:'';
+  return {id:id,name:name,avatar:avatar,score:score,hits:hits,perChar:perChar,targets:targets,combo:combo,date:date};
+}
+function entryKey(e){
+  return e.id?('id:'+e.id):('x:'+e.name+'|'+e.score+'|'+e.hits+'|'+e.date);
+}
+function mergeRank(){
+  var seen={}, out=[];
+  for(var i=0;i<arguments.length;i++){
+    (arguments[i]||[]).forEach(function(e){
+      if(!e) return;
+      var k=entryKey(e);
+      if(seen[k]) return;
+      seen[k]=1; out.push(e);
+    });
+  }
+  return rankSort(out);
 }
 function loadRank(){
   /* 存下来的旧榜 + 内存里的新记录合并去重再读。
@@ -1443,17 +1500,9 @@ function loadRank(){
   try{
     var raw=localStorage.getItem(RANK_KEY);
     var arr=raw?JSON.parse(raw):[];
-    if(Array.isArray(arr)) stored=arr;
+    if(Array.isArray(arr)) stored=arr.map(function(e){ return sanitizeEntry(e); }).filter(Boolean);
   }catch(e){}
-  var seen={}, out=[];
-  stored.concat(memRank||[]).forEach(function(e){
-    if(!e||typeof e!=='object') return;
-    var key=e.id?('id:'+e.id)
-      :('x:'+(e.name||'')+'|'+(e.score||0)+'|'+(e.hits||0)+'|'+(e.date||''));
-    if(seen[key]) return;
-    seen[key]=1; out.push(e);
-  });
-  return rankSort(out).slice(0,RANK_MAX);
+  return mergeRank(stored,memRank||[]).slice(0,RANK_MAX);
 }
 function saveRank(arr,entryId){
   memRank=rankSort(arr.slice()).slice(0,RANK_MAX);
@@ -1465,6 +1514,41 @@ function saveRank(arr,entryId){
     if(entryId) return back.some(function(e){ return e&&e.id===entryId; });
     return back.length===memRank.length;
   }catch(e){ return false; }
+}
+function cloudFetch(url,opts){
+  if(typeof fetch==='undefined') return Promise.reject(new Error('no fetch'));
+  if(typeof AbortController==='undefined') return fetch(url,opts);
+  var ctrl=new AbortController();
+  var timer=setTimeout(function(){ ctrl.abort(); },9000);
+  opts=Object.assign({},opts||{},{signal:ctrl.signal});
+  return fetch(url,opts).then(
+    function(r){ clearTimeout(timer); return r; },
+    function(err){ clearTimeout(timer); throw err; });
+}
+function fetchCloudRank(){
+  return cloudFetch(CLOUD_EXPORT,{method:'GET',cache:'no-store'}).then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(data){
+    var entries=(data&&data.entries&&typeof data.entries==='object')?data.entries:{};
+    var out=[];
+    Object.keys(entries).forEach(function(path){
+      if(path.indexOf('scores/')!==0) return;
+      var e=sanitizeEntry(entries[path],path.slice(7));
+      if(e) out.push(e);
+    });
+    return mergeRank(out);
+  });
+}
+function postCloudEntry(entry){
+  return cloudFetch(CLOUD_BASE+'/scores/'+encodeURIComponent(entry.id),{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(entry)
+  }).then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return true;
+  });
 }
 function buildAvatarPicker(){
   avatarChoice=null;
@@ -1493,45 +1577,50 @@ function buildAvatarPicker(){
 }
 function submitRank(){
   if(rankSubmitted) return;
+  rankSubmitted=true; /* 先锁住：云端提交期间连点、触摸+click 双触发都不会重复上榜 */
   var name=$('playerName').value.trim().slice(0,12)||'匿名小哈啾';
-  var entry={
+  var entry=sanitizeEntry({
     id:Date.now()+'-'+Math.random().toString(36).slice(2,7),
     name:name, avatar:avatarChoice, score:score, hits:totalHits,
     perChar:Object.assign({},perCharHits), targets:selectedIds.slice(),
     combo:maxCombo, date:new Date().toISOString()
-  };
-  try{
-    var arr=loadRank().filter(function(e){ return e.id!==entry.id; });
-    arr.push(entry);
-    rankSort(arr);
-    var rank=arr.findIndex(function(e){return e.id===entry.id})+1;
-    var saved=saveRank(arr,entry.id);
-    /* 双保险：合并读取后必须能在榜上找到自己，找不到就把这一局的榜钉在内存里 */
-    if(rank<=RANK_MAX&&!loadRank().some(function(e){return e.id===entry.id;})){
-      memRank=arr.slice(0,RANK_MAX);
-    }
-    rankSubmitted=true;
-    lastEntryId=entry.id;
-    if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+  });
+  var btn=$('submitRankBtn');
+  btn.disabled=true; btn.textContent='💗 正在放上排行榜…';
+  if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+  /* 先记本机：云端失败也不丢成绩，下次打开排行榜会自动补传 */
+  var localArr=mergeRank(loadRank(),[entry]);
+  saveRank(localArr,entry.id);
+  lastEntryId=entry.id;
+  var localRank=localArr.findIndex(function(e){ return e.id===entry.id; })+1;
+  function finish(doneText,prefetched){
+    btn.disabled=false; btn.textContent='💗 把成绩放上排行榜';
     $('rankForm').style.display='none';
     var done=$('rankDone');
     done.style.display='block';
-    done.textContent=rank<=RANK_MAX
-      ? '🎉 '+name+' 上榜啦，目前第 '+rank+' 名！'
-        +(saved?'':'（这个浏览器没让存住，关掉页面会不见，用 Safari 打开链接就能留住哦）')
-      : '💗 '+name+' 这局第 '+rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！';
+    done.textContent=doneText;
     try{ blip(1046,.18,'triangle',.09); }catch(e){}
-    /* 直接打开排行榜，让玩家亲眼看见自己那一行 */
+    /* 直接打开排行榜，让玩家亲眼看见自己那一行（高亮） */
     setTimeout(function(){
-      if($('resultOverlay').classList.contains('show')) openRank();
-    },450);
-  }catch(err){
-    /* 失败不锁死按钮，让玩家能再点一次，不静默消失 */
-    rankSubmitted=false;
-    var done2=$('rankDone');
-    done2.style.display='block';
-    done2.textContent='哎呀没记上，再点一次上榜按钮试试 💗';
+      if($('resultOverlay').classList.contains('show')) openRank(prefetched);
+    },650);
   }
+  postCloudEntry(entry).then(function(){
+    /* 等云端确认存好、再拉全榜算名次，然后打开榜高亮本人 */
+    return fetchCloudRank().then(function(cloud){
+      var all=mergeRank(cloud,[entry]);
+      var rank=all.findIndex(function(e){ return e.id===entry.id; })+1;
+      finish(rank<=RANK_MAX
+        ? '🎉 '+name+' 上榜啦，目前第 '+rank+' 名，大家打开排行榜都能看到你！'
+        : '💗 '+name+' 这局第 '+rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！',all);
+    },function(){
+      /* 提交成功但拉榜失败：成绩已经在云端，别吓玩家 */
+      finish('🎉 '+name+' 上榜啦，大家打开排行榜都能看到你！',null);
+    });
+  },function(){
+    finish('💗 '+name+' 的成绩先记在这台手机上了（本机第 '+localRank+' 名），'
+      +'网络恢复后打开一次排行榜，就会自动同步给大家看哦',null);
+  });
 }
 $('submitRankBtn').addEventListener('click',submitRank);
 /* iOS 键盘开着时点按钮，click 有时被键盘收起的动画吞掉；手指抬起就直接提交 */
@@ -1551,36 +1640,69 @@ $('submitRankBtn').addEventListener('click',submitRank);
 $('playerName').addEventListener('keydown',function(e){
   if(e.key==='Enter'){ e.preventDefault(); submitRank(); }
 });
-function openRank(){
-  var arr=loadRank();
+var rankFetchSeq=0;
+function renderRank(arr){
   var list=$('rankList');
   if(!arr.length){
     list.innerHTML='<div class="rank-empty"><img class="ch-tuanwa" src="'+imgSrc('tuanwa')+'" alt="团娃" /><br>'
       +'排行榜还空着呢～<br>打一局挑战模式，第一个上榜吧！🍀</div>';
-  }else{
-    var medals=['🥇','🥈','🥉'];
-    list.innerHTML=arr.slice(0,RANK_MAX).map(function(e,i){
-      var ava=e.avatar&&charById(e.avatar)
-        ? '<img class="ch-'+e.avatar+'" src="'+imgSrc(e.avatar)+'" alt="'+charById(e.avatar).name+'" />'
-        : '<span class="none-ico">♡</span>';
-      var tgs=(e.targets||[]).map(function(id){
-        var c=charById(id); if(!c) return '';
-        return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+((e.perChar&&e.perChar[id])||0)+'</span>';
-      }).join('');
-      return '<div class="rank-row'+(e.id===lastEntryId?' me':'')+'">'
-        +'<span class="no">'+(medals[i]||(i+1))+'</span>'
-        +'<span class="ava">'+ava+'</span>'
-        +'<span class="mid"><span class="rname">'+escapeHtml(e.name)+'</span>'
-        +'<span class="targets">'+tgs+'</span></span>'
-        +'<span class="rscore"><b>'+e.score+'</b><span>共击打 '+e.hits+' 下</span></span></div>';
-    }).join('');
+    return;
   }
-  var sheet=$('rankOverlay').querySelector('.sheet');
-  sheet.scrollTop=0;
-  $('rankOverlay').classList.add('show');
+  var medals=['🥇','🥈','🥉'];
+  list.innerHTML=arr.slice(0,RANK_MAX).map(function(e,i){
+    var ava=e.avatar&&charById(e.avatar)
+      ? '<img class="ch-'+e.avatar+'" src="'+imgSrc(e.avatar)+'" alt="'+charById(e.avatar).name+'" />'
+      : '<span class="none-ico">♡</span>';
+    var tgs=(e.targets||[]).map(function(id){
+      var c=charById(id); if(!c) return '';
+      return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+((e.perChar&&e.perChar[id])||0)+'</span>';
+    }).join('');
+    return '<div class="rank-row'+(e.id&&e.id===lastEntryId?' me':'')+'">'
+      +'<span class="no">'+(medals[i]||(i+1))+'</span>'
+      +'<span class="ava">'+ava+'</span>'
+      +'<span class="mid"><span class="rname">'+escapeHtml(e.name)+'</span>'
+      +'<span class="targets">'+tgs+'</span></span>'
+      +'<span class="rscore"><b>'+e.score+'</b><span>共击打 '+e.hits+' 下</span></span></div>';
+  }).join('');
   /* 自己那一行滚到眼前，不用在长榜里翻找 */
   var me=list.querySelector('.rank-row.me');
-  if(me) setTimeout(function(){ me.scrollIntoView({block:'center'}); },60);
+  if(me&&$('rankOverlay').classList.contains('show'))
+    setTimeout(function(){ me.scrollIntoView({block:'center'}); },60);
+}
+function openRank(prefetched){
+  var seq=++rankFetchSeq;
+  var status=$('rankStatus');
+  $('rankOverlay').classList.add('show');
+  $('rankOverlay').querySelector('.sheet').scrollTop=0;
+  if(Array.isArray(prefetched)){
+    status.textContent='';
+    renderRank(mergeRank(prefetched,loadRank()));
+    return;
+  }
+  var local=loadRank();
+  if(local.length){
+    renderRank(local);
+    status.textContent='正在拉取大家的排行榜…💗';
+  }else{
+    $('rankList').innerHTML='<div class="rank-empty">正在拉取大家的排行榜…💗</div>';
+    status.textContent='';
+  }
+  fetchCloudRank().then(function(cloud){
+    if(seq!==rankFetchSeq) return;
+    /* 本机有、云端还没有的成绩（断网时提交的/旧版本记的）补传上去，
+       这样别人也能看到；同一 id 重复传只是覆盖，不会重复上榜 */
+    var cloudIds={};
+    cloud.forEach(function(e){ if(e.id) cloudIds[e.id]=1; });
+    local.filter(function(e){ return e.id&&!cloudIds[e.id]; })
+      .slice(0,30)
+      .forEach(function(e){ postCloudEntry(e).catch(function(){}); });
+    status.textContent='';
+    renderRank(mergeRank(cloud,local));
+  },function(){
+    if(seq!==rankFetchSeq) return;
+    status.textContent='网络没连上，先给你看这台手机上的记录；联网后重新打开，就能看到大家的排行榜啦 💗';
+    renderRank(local);
+  });
 }
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,function(ch){
