@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="game-version" content="20261219-live-rank" />
+<meta name="game-version" content="20261220-signature" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -169,6 +169,19 @@
   .start-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #c94f6e}
   .start-btn img{height:40px;width:auto;filter:drop-shadow(0 0 7px rgba(110,190,255,.95))}
   .sub-row{display:flex;gap:10px;margin-top:14px}
+  /* 作者署名：首页最下面，粉白小药丸，清楚看得见 */
+  .signature{display:flex;justify-content:center;margin-top:20px}
+  .signature .sig-card{
+    display:inline-flex;flex-direction:column;align-items:center;gap:3px;
+    background:rgba(255,255,255,.92);color:#c94f6e;
+    border:2.5px dashed var(--pink);border-radius:26px;
+    padding:10px 24px;font-size:15px;font-weight:900;letter-spacing:.02em;line-height:1.45;
+    box-shadow:0 4px 0 rgba(242,109,141,.35),0 8px 18px rgba(190,120,150,.22);
+  }
+  .signature .sig-line{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+  .signature .sig-heart{color:var(--pink-deep);font-size:16px}
+  .signature .sig-id{font-family:"Baloo 2","Noto Sans SC",sans-serif;font-weight:800;color:#2b7ba3}
+  @media (prefers-color-scheme:dark){.signature .sig-card{background:var(--card);color:#ffb3c6}.signature .sig-id{color:#a5dcf2}}
   .btn{
     flex:1;border-radius:999px;padding:12px 10px;font-size:16px;font-weight:900;min-height:52px;
     box-shadow:0 5px 0 rgba(0,0,0,.16);transition:transform .1s,box-shadow .1s;
@@ -773,6 +786,7 @@ document.addEventListener('error',function(e){
     <div class="sub-row">
       <button class="btn btn-blue" id="rankBtn">🏆 挑战模式排行榜<svg class="btn-deco" aria-hidden="true"><use href="#y2k-ribbon" width="100%" height="100%"></use></svg></button>
     </div>
+    <p class="signature"><span class="sig-card"><span class="sig-line"><span class="sig-heart" aria-hidden="true">♡</span>Threads <span class="sig-id">@kittyyy_ooo3</span><span class="sig-heart" aria-hidden="true">♡</span></span><span class="sig-line"><span class="sig-heart" aria-hidden="true">♡</span>GitHub <span class="sig-id">@oo2311</span><span class="sig-heart" aria-hidden="true">♡</span></span></span></p>
   </section>
 
   <!-- 游戏 -->
@@ -1575,7 +1589,7 @@ var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
 var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
 var CLOUD_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0';
-var GAME_VERSION='20261219-live-rank'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var GAME_VERSION='20261220-signature'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
 var RANK_POLL_MS=6000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
