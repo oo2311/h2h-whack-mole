@@ -454,6 +454,7 @@
   .rank-form{margin-top:15px;background:var(--pink-soft);border-radius:22px;padding:14px 14px 12px;text-align:left}
   @media (prefers-color-scheme:dark){.rank-form{background:rgba(242,109,141,.14)}}
   .rank-form .rf-title{font-weight:900;font-size:15.5px;text-align:center}
+  .rank-form .rf-title.ranked{color:var(--pink-deep);font-size:19px}
   .rank-form label{display:block;font-size:13px;font-weight:700;color:var(--ink-soft);margin:11px 2px 6px}
   .rank-form input{
     width:100%;border:2.5px solid var(--pink);border-radius:16px;padding:11px 14px;font-size:16px;
@@ -493,6 +494,9 @@
     .avatar-opt .none-ico{height:36px}
     .avatar-opt::before{width:42px;height:39px}
   }
+  .rank-verdict{margin:10px auto 2px;max-width:350px;background:var(--blue-soft);color:#1f6f94;
+    border-radius:20px;padding:9px 16px;font-weight:900;font-size:15.5px;line-height:1.5}
+  .rank-verdict.miss{background:var(--pink-soft);color:#c93a5e}
   .rank-done{margin-top:14px;font-weight:900;color:var(--pink-deep);font-size:15.5px}
   .regular-note{margin-top:14px;color:var(--ink-soft);font-size:13.5px;line-height:1.6}
 
@@ -793,6 +797,7 @@ document.addEventListener('error',function(e){
     <p class="reason" id="resultReason"></p>
     <div class="stars" id="resultStars"></div>
     <div class="big-score"><span id="resultScore">0</span><small> 分</small></div>
+    <p class="rank-verdict" id="rankVerdict" role="status" style="display:none"></p>
     <div class="stats">
       <span><b id="statHits">0</b>共击打</span>
       <span><b id="statCombo">×0</b>最高连击</span>
@@ -801,7 +806,7 @@ document.addEventListener('error',function(e){
     <div class="logo-row" role="img" aria-label="Hearts2Hearts 团标"><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-cover" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-scroll" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-round" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-geo" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-blob" width="100%" height="100%"></use></svg></span></div>
 
     <div class="rank-form" id="rankForm">
-      <div class="rf-title">🏆 挑战模式上榜啦！填一下排行榜</div>
+      <div class="rf-title" id="rankFormTitle" role="status">🏆 填一下排行榜</div>
       <label for="playerName">你的名字</label>
       <input id="playerName" type="text" maxlength="12" placeholder="比如：妈咪" autocomplete="off" />
       <label>选一个角色当头像（可以不选）</label>
@@ -1393,7 +1398,8 @@ function endGame(reason){
   $('rankForm').style.display=ranked?'block':'none';
   $('regularNote').style.display=ranked?'none':'block';
   $('rankDone').style.display='none';
-  if(ranked) buildAvatarPicker();
+  $('rankVerdict').style.display='none';
+  if(ranked){ buildAvatarPicker(); announceRank(score,totalHits); }
   setTimeout(function(){
     $('resultOverlay').querySelector('.sheet').scrollTop=0;
     $('resultOverlay').classList.add('show');
@@ -1659,6 +1665,55 @@ function buildAvatarPicker(){
     blip(880,.07,'sine',.05);
   }
 }
+/* 打完先告诉她这局能不能上榜、大概第几名（还没填名字的时候就说，
+   不用等提交完才知道）；名次按云端全榜算，断网就按本机记录估，
+   本机也没有记录时只说提交后会告诉她名次，不乱报上榜。 */
+var rankVerdictSeq=0;
+function announceRank(myScore,myHits){
+  var seq=++rankVerdictSeq;
+  var verdict=$('rankVerdict'), title=$('rankFormTitle');
+  verdict.className='rank-verdict';
+  verdict.style.display='none';
+  title.className='rf-title';
+  title.textContent='🏆 正在看看这局能不能上榜…';
+  function show(entries,approx){
+    if(seq!==rankVerdictSeq||rankSubmitted) return;
+    /* 同分同击打时先打的排前面，所以新成绩排在他们后面 */
+    var ahead=entries.filter(function(e){
+      return e.score>myScore||(e.score===myScore&&e.hits>=myHits);
+    }).length;
+    var rank=ahead+1;
+    if(rank<=RANK_MAX){
+      /* 名次就写在粉色框标题这一行，不再在上面另挂一条重复提示 */
+      title.className='rf-title ranked';
+      title.textContent='🏆 上榜啦！目前第 '+rank+' 名';
+      if(approx){
+        verdict.className='rank-verdict';
+        verdict.textContent='先按这台手机的记录算，填名字把成绩放上排行榜吧！';
+        verdict.style.display='block';
+      }else{
+        verdict.style.display='none';
+      }
+    }else{
+      title.className='rf-title';
+      verdict.className='rank-verdict miss';
+      verdict.textContent='💗 这局排第 '+rank+' 名，还没进前 '+RANK_MAX+' 名，再冲一冲就能上榜啦！';
+      title.textContent='🏆 填一下名字，再来一局冲榜吧';
+      verdict.style.display='block';
+    }
+  }
+  fetchCloudRank().then(function(cloud){
+    show(mergeRank(cloud,loadRank()),false);
+  },function(){
+    var local=loadRank();
+    if(local.length){ show(local,true); return; }
+    if(seq!==rankVerdictSeq||rankSubmitted) return;
+    title.className='rf-title';
+    title.textContent='🏆 填一下排行榜';
+    verdict.textContent='🏆 挑战模式的成绩可以上排行榜，填名字放上去，提交后会告诉你第几名哦！';
+    verdict.style.display='block';
+  });
+}
 function submitRank(){
   if(rankSubmitted) return;
   rankSubmitted=true; /* 先锁住：云端提交期间连点、触摸+click 双触发都不会重复上榜 */
@@ -1680,6 +1735,10 @@ function submitRank(){
   function finish(doneText,prefetched){
     btn.disabled=false; btn.textContent='💗 把成绩放上排行榜';
     $('rankForm').style.display='none';
+    var verdict=$('rankVerdict');
+    verdict.className='rank-verdict';
+    verdict.textContent=doneText;
+    verdict.style.display='block';
     var done=$('rankDone');
     done.style.display='block';
     done.textContent=doneText;
