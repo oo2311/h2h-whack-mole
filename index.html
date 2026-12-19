@@ -934,7 +934,7 @@ var selectedIds=['bingping'];
 var $=function(id){return document.getElementById(id)};
 var holes=[], playing=false, paused=false, counting=false;
 var score=0, combo=0, maxCombo=0, totalHits=0, perCharHits={}, missStreak=0;
-var feverUntil=0, lastCakeAt=-99, lastTuanwaAt=-99, lemonProgress=0;
+var feverUntil=0, lastCakeAt=-99, nextTuanwaAt=6, lemonProgress=0;
 var timeLeft=0, totalTime=0, elapsed=0, spawnTimer=null, tickTimer=null, countdownTimer=null;
 var soundOn=true, audioCtx=null, rankSubmitted=false, avatarChoice=null, lastEntryId=null;
 
@@ -1172,7 +1172,7 @@ function startGame(){
 function resetRound(){
   stopTimers();
   score=0; combo=0; maxCombo=0; totalHits=0; missStreak=0; perCharHits={};
-  feverUntil=0; lastCakeAt=-99; lastTuanwaAt=-99; setFever(false);
+  feverUntil=0; lastCakeAt=-99; nextTuanwaAt=5+Math.random()*3; setFever(false); /* 团娃保底：开局 5~8 秒必冒头，之后每 9~13 秒必来一次，不靠运气 */
   lemonProgress=0; $('lemonSun').classList.remove('landed'); updateLemon();
   selectedIds.forEach(function(id){ perCharHits[id]=0; });
   totalTime=MODES[modeKey].time; timeLeft=totalTime; elapsed=0;
@@ -1264,8 +1264,8 @@ function spawnOne(){
   var hole=free[Math.floor(Math.random()*free.length)];
   var specialUp=holes.some(function(h){return h.up&&h.kind!=='char';});
   var kind='char';
-  if(!specialUp&&elapsed>5&&elapsed-lastCakeAt>9&&Math.random()<.07) kind='cake';
-  else if(!specialUp&&elapsed>4&&elapsed-lastTuanwaAt>7&&Math.random()<.10) kind='tuanwa';
+  if(!specialUp&&elapsed>=nextTuanwaAt) kind='tuanwa'; /* 到点必出，蛋糕在冒头时最多晚一秒多 */
+  else if(!specialUp&&elapsed>5&&elapsed-lastCakeAt>9&&Math.random()<.07) kind='cake';
   hole.up=true; hole.kind=kind;
   hole.el.classList.remove('bonked','decoy','cake');
   if(kind==='cake'){
@@ -1274,7 +1274,7 @@ function spawnOne(){
     hole.el.classList.add('cake');
     hole.el.setAttribute('aria-label','金色蛋糕，敲中加50分');
   }else if(kind==='tuanwa'){
-    lastTuanwaAt=elapsed; hole.charId='tuanwa';
+    nextTuanwaAt=elapsed+9+Math.random()*4; hole.charId='tuanwa';
     hole.img.className='ch-tuanwa'; hole.img.src=imgSrc('tuanwa');
     hole.img.alt='团娃';
     hole.sign.textContent='💗 别打我';
