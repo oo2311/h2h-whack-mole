@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="game-version" content="20261220-signature" />
+<meta name="game-version" content="20261220-rank-name-wrap" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -516,22 +516,33 @@
 
   .rank-list{margin:14px 0 2px;display:flex;flex-direction:column;gap:9px;text-align:left}
   .rank-row{
-    display:flex;align-items:center;gap:10px;background:var(--card);border-radius:20px;
-    padding:9px 13px 9px 11px;box-shadow:0 4px 12px rgba(190,120,150,.13);border:2.5px solid transparent;
+    display:flex;align-items:center;gap:8px;background:var(--card);border-radius:20px;
+    padding:9px 11px 9px 9px;box-shadow:0 4px 12px rgba(190,120,150,.13);border:2.5px solid transparent;
   }
   .rank-row.me{border-color:var(--pink-deep);background:var(--pink-soft)}
-  .rank-row .no{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:19px;width:30px;text-align:center;flex:none}
-  .rank-row .ava{width:52px;height:52px;flex:none;display:flex;align-items:flex-end;justify-content:center}
-  .rank-row .ava img{height:52px;width:100%;object-fit:contain;object-position:center bottom}
+  .rank-row .no{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:18px;width:28px;text-align:center;flex:none}
+  .rank-row .ava{width:48px;height:48px;flex:none;display:flex;align-items:flex-end;justify-content:center}
+  .rank-row .ava img{height:48px;width:100%;object-fit:contain;object-position:center bottom}
   .rank-row .ava .none-ico{font-size:26px;color:var(--pink)}
   .rank-row .mid{flex:1;min-width:0}
-  .rank-row .rname{font-weight:900;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 长 ID 适配：所有名字字号一样大，长了就换行，完整显示且绝不压到分数上
+     （以前是行内元素，省略号不生效，长名字直接溢出盖住分数） */
+  .rank-row .rname{display:block;font-weight:900;font-size:15.5px;line-height:1.3;
+    overflow-wrap:anywhere;word-break:break-word}
   .rank-row .targets{display:flex;align-items:center;gap:7px;margin-top:2px;flex-wrap:wrap}
   .rank-row .targets .tg{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--ink-soft);font-weight:700}
   .rank-row .targets img{height:27px;width:28.6px;object-fit:contain;object-position:center bottom}
-  .rank-row .rscore{text-align:right;flex:none}
-  .rank-row .rscore b{font-family:"Baloo 2",sans-serif;font-size:23px;color:var(--pink-deep);line-height:1}
-  .rank-row .rscore span{display:block;font-size:11.5px;color:var(--ink-soft);font-weight:700;margin-top:2px}
+  .rank-row .rscore{text-align:right;flex:none;margin-left:2px}
+  .rank-row .rscore b{font-family:"Baloo 2",sans-serif;font-size:22px;color:var(--pink-deep);line-height:1;white-space:nowrap}
+  .rank-row .rscore span{display:block;font-size:10.5px;color:var(--ink-soft);font-weight:700;margin-top:3px;white-space:nowrap}
+  @media (max-width:380px){
+    .rank-row{gap:6px;padding:8px 9px 8px 7px}
+    .rank-row .no{width:25px;font-size:17px}
+    .rank-row .ava{width:42px;height:42px}
+    .rank-row .ava img{height:42px}
+    .rank-row .rname{font-size:14.5px}
+    .rank-row .rscore b{font-size:20px}
+  }
   .rank-empty{padding:22px 8px 8px;color:var(--ink-soft);font-size:14.5px;line-height:1.7}
   .rank-empty img{height:104px;width:110.3px;object-fit:contain;object-position:center bottom;margin-bottom:6px}
   .rank-status{margin:12px 0 0;color:var(--ink-soft);font-size:13.5px;font-weight:700;text-align:center;line-height:1.6}
@@ -569,7 +580,8 @@
   #updatePill.show{display:block}
   #updatePill:active{transform:translateX(-50%) translateY(3px)}
   /* 排行榜：标题区和翻页区固定，只有榜单滚动；右上角叉键一直可见好点 */
-  #rankOverlay .sheet{display:flex;flex-direction:column;overflow:visible}
+  #rankOverlay .sheet{display:flex;flex-direction:column;overflow:visible;padding-left:16px;padding-right:16px}
+  #rankOverlay .sheet .party{margin-left:-16px;margin-right:-16px}
   #rankOverlay .rank-scroll{min-height:0;overflow:auto;padding-bottom:4px}
   /* 圆滚滚贴纸叉键：粉色圆底 + 白描边 + 粉色外圈，微微歪着贴在右上角 */
   .rank-close-x{position:absolute;top:-14px;right:-10px;z-index:20;
@@ -1589,7 +1601,7 @@ var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
 var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
 var CLOUD_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0';
-var GAME_VERSION='20261220-signature'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var GAME_VERSION='20261220-rank-name-wrap'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
 var RANK_POLL_MS=6000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
@@ -1976,10 +1988,11 @@ function renderRankPage(focusMe,keepScroll){
       var c=charById(id); if(!c) return '';
       return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+(Math.floor(Number(e.perChar&&e.perChar[id]))||0)+'</span>';
     }).join('');
+    /* 名字字号统一，长了在 .mid 里换行，不缩小、不挤分数 */
     return '<div class="rank-row'+(e.id&&e.id===lastEntryId?' me':'')+(e.id&&rankFreshIds[e.id]?' fresh':'')+'">'
       +'<span class="no">'+(medals[i]||(i+1))+'</span>'
       +'<span class="ava">'+ava+'</span>'
-      +'<span class="mid"><span class="rname">'+escapeHtml(e.name)+'</span>'
+      +'<span class="mid"><span class="rname" title="'+escapeHtml(e.name)+'">'+escapeHtml(e.name)+'</span>'
       +'<span class="targets">'+tgs+'</span></span>'
       +'<span class="rscore"><b>'+(Math.floor(Number(e.score))||0)+'</b><span>共击打 '+(Math.floor(Number(e.hits))||0)+' 下</span></span></div>';
   }).join('');
