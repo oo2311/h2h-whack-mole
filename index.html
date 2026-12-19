@@ -1523,9 +1523,11 @@ function swingStick(e){
 }
 
 /* ============ 排行榜（只收挑战模式，大家共享前 100 名） ============
-   云端用 MantleDB 免费后端：每条成绩存一个 scores/<id>，
+   云端用 MantleDB 免费后端：每条成绩存一个 scores/<id>，免费版最多存 100 条。
+   进一条清一条：新成绩够进前 100 时，先清掉云端最低分腾位置再传，
+   整个榜永远保持最新前 100；不够进前 100 的不传，不拿低分挤掉高分。
    打开排行榜时拉全量、排序取前 100 显示；云端连不上时回退本机记录并提示。
-   本机也存一份：提交时断网先记本机，下次打开排行榜自动补传云端。 */
+   本机也存一份：提交时断网/榜满没传上的先记本机，下次打开排行榜自动补传。 */
 var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
 var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
@@ -1615,20 +1617,24 @@ function cloudFetch(url,opts){
     function(r){ clearTimeout(timer); return r; },
     function(err){ clearTimeout(timer); throw err; });
 }
-function fetchCloudRank(){
+function fetchCloudState(){
   return cloudFetch(CLOUD_EXPORT,{method:'GET',cache:'no-store'}).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return r.json();
   }).then(function(data){
     var entries=(data&&data.entries&&typeof data.entries==='object')?data.entries:{};
-    var out=[];
+    var out=[], junk=[];
     Object.keys(entries).forEach(function(path){
-      if(path.indexOf('scores/')!==0) return;
+      if(path.indexOf('scores/')!==0){ junk.push(path); return; }
       var e=sanitizeEntry(entries[path],path.slice(7));
-      if(e) out.push(e);
+      if(e&&e.id) out.push(e); else junk.push(path);
     });
-    return mergeRank(out);
+    /* total 是云端实际占的条数（含验不过的脏数据），腾位置按它算 */
+    return {entries:mergeRank(out), junk:junk, total:Object.keys(entries).length};
   });
+}
+function fetchCloudRank(){
+  return fetchCloudState().then(function(state){ return state.entries; });
 }
 function postCloudEntry(entry){
   return cloudFetch(CLOUD_BASE+'/scores/'+encodeURIComponent(entry.id),{
@@ -1639,6 +1645,57 @@ function postCloudEntry(entry){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return true;
   });
+}
+function deleteCloudPath(path){
+  var url=CLOUD_BASE+'/'+path.split('/').map(encodeURIComponent).join('/');
+  return cloudFetch(url,{method:'DELETE'}).then(function(r){
+    if(!r.ok&&r.status!==404) throw new Error('HTTP '+r.status);
+    return true;
+  });
+}
+/* 把一条成绩同步上云端：进一条清一条。
+   先拉全榜算名次：够进前 100 才传，云端满了就先清脏数据、再清最低分
+   腾够一条的位置；不够进前 100 的不传（posted:false），不挤掉别人的高分。
+   腾位后还传不上，多半是别人同时进榜占了位置，重新拉榜再清一条重试。 */
+function syncCloudEntry(entry){
+  var attempt=0;
+  function tryOnce(){
+    attempt++;
+    return fetchCloudState().then(function(state){
+      var cloud=state.entries;
+      if(cloud.some(function(e){ return e.id===entry.id; })){
+        return {posted:true, cloud:cloud};
+      }
+      var merged=mergeRank(cloud,[entry]);
+      var rank=merged.findIndex(function(e){ return e.id===entry.id; })+1;
+      if(cloud.length>=RANK_MAX&&rank>RANK_MAX){
+        return {posted:false, rank:rank, cloud:cloud};
+      }
+      var need=Math.max(0,state.total-RANK_MAX+1);
+      var evict=[];
+      state.junk.forEach(function(p){ if(evict.length<need) evict.push(p); });
+      for(var i=cloud.length-1;i>=0&&evict.length<need;i--){
+        if(cloud[i].id!==entry.id) evict.push('scores/'+cloud[i].id);
+      }
+      var chain=Promise.resolve();
+      evict.forEach(function(p){
+        chain=chain.then(function(){ return deleteCloudPath(p); });
+      });
+      return chain.then(function(){ return postCloudEntry(entry); }).then(function(){
+        return {posted:true, rank:rank, cloud:merged.slice(0,RANK_MAX)};
+      },function(err){
+        if(attempt<3) return tryOnce();
+        throw err;
+      });
+    },function(err){
+      /* 拉不到全榜就直接传：云端没满时照样能上；满了会失败，走本机暂存 */
+      if(attempt>1) throw err;
+      return postCloudEntry(entry).then(function(){
+        return {posted:true, rank:0, cloud:null};
+      });
+    });
+  }
+  return tryOnce();
 }
 function buildAvatarPicker(){
   avatarChoice=null;
@@ -1748,7 +1805,12 @@ function submitRank(){
       if($('resultOverlay').classList.contains('show')) openRank(prefetched,true);
     },650);
   }
-  postCloudEntry(entry).then(function(){
+  syncCloudEntry(entry).then(function(res){
+    if(!res.posted){
+      /* 没够进前 100：不传云端，也不清别人的成绩 */
+      finish('💗 '+name+' 这局第 '+res.rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！',res.cloud);
+      return;
+    }
     /* 等云端确认存好、再拉全榜算名次，然后打开榜高亮本人 */
     return fetchCloudRank().then(function(cloud){
       var all=mergeRank(cloud,[entry]);
@@ -1758,7 +1820,7 @@ function submitRank(){
         : '💗 '+name+' 这局第 '+rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！',all);
     },function(){
       /* 提交成功但拉榜失败：成绩已经在云端，别吓玩家 */
-      finish('🎉 '+name+' 上榜啦，大家打开排行榜都能看到你！',null);
+      finish('🎉 '+name+' 上榜啦，大家打开排行榜都能看到你！',res.cloud);
     });
   },function(){
     finish('💗 '+name+' 的成绩先记在这台手机上了（本机第 '+localRank+' 名），'
@@ -1906,15 +1968,36 @@ function openRank(prefetched,focusMe){
   }
   fetchCloudRank().then(function(cloud){
     if(seq!==rankFetchSeq) return;
-    /* 本机有、云端还没有的成绩（断网时提交的/旧版本记的）补传上去，
-       这样别人也能看到；同一 id 重复传只是覆盖，不会重复上榜 */
+    /* 本机有、云端还没有的成绩补传上去：断网时提交的、榜满时卡在本机的
+       高分，都在这次进榜（进一条清一条最低分）。
+       已经被清掉的低分不够进前 100，不再传回来占位置。 */
     var cloudIds={};
     cloud.forEach(function(e){ if(e.id) cloudIds[e.id]=1; });
-    local.filter(function(e){ return e.id&&!cloudIds[e.id]; })
-      .slice(0,30)
-      .forEach(function(e){ postCloudEntry(e).catch(function(){}); });
+    var queue=local.filter(function(e){ return e.id&&!cloudIds[e.id]; })
+      .filter(function(e){
+        if(cloud.length<RANK_MAX) return true;
+        return mergeRank(cloud,[e]).findIndex(function(x){ return x.id===e.id; })<RANK_MAX;
+      })
+      .slice(0,10);
     status.textContent='';
     renderRank(mergeRank(cloud,local),focusMe);
+    if(!queue.length) return;
+    var chain=Promise.resolve(), changed=false;
+    queue.forEach(function(e){
+      chain=chain.then(function(){
+        return syncCloudEntry(e).then(function(res){
+          if(res.posted) changed=true;
+        },function(){});
+      });
+    });
+    chain.then(function(){
+      if(!changed||seq!==rankFetchSeq) return;
+      /* 补传完再拉一次全榜，整个榜都更新成最新前 100 */
+      return fetchCloudRank().then(function(fresh){
+        if(seq!==rankFetchSeq) return;
+        renderRank(mergeRank(fresh,local),focusMe);
+      },function(){});
+    });
   },function(){
     if(seq!==rankFetchSeq) return;
     status.textContent='网络没连上，先给你看这台手机上的记录；联网后重新打开，就能看到大家的排行榜啦 💗';
