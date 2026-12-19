@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+<meta name="game-version" content="20261219-live-rank" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -522,6 +523,38 @@
   .rank-empty img{height:104px;width:110.3px;object-fit:contain;object-position:center bottom;margin-bottom:6px}
   .rank-status{margin:12px 0 0;color:var(--ink-soft);font-size:13.5px;font-weight:700;text-align:center;line-height:1.6}
   .rank-status:empty{display:none}
+  /* 实时更新条：绿点呼吸 + 上次同步时间 + 手动刷新，让玩家看得见榜是活的 */
+  .rank-live{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;
+    margin-top:12px;padding:7px 8px 7px 14px;border-radius:999px;
+    background:var(--blue-soft);color:#1f6f94;font-size:13px;font-weight:800}
+  @media (prefers-color-scheme:dark){.rank-live{color:#a8d8ee}}
+  .live-dot{width:9px;height:9px;border-radius:50%;background:#43c465;flex:none;
+    box-shadow:0 0 0 3px rgba(67,196,101,.25);animation:livePulse 1.6s ease-in-out infinite}
+  .rank-live.offline .live-dot{background:#f2a03d;box-shadow:0 0 0 3px rgba(242,160,61,.25);animation:none}
+  @keyframes livePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.35)}}
+  #rankLiveText{flex:1;text-align:left;min-width:0;line-height:1.35}
+  #rankRefreshBtn{flex:none;min-height:38px;padding:5px 13px;border-radius:999px;
+    background:#fff;color:#2b7ba3;font-size:13px;font-weight:900;
+    border:2.5px solid var(--blue);box-shadow:0 3px 0 rgba(61,155,196,.4)}
+  #rankRefreshBtn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(61,155,196,.4)}
+  #rankRefreshBtn.spinning{opacity:.55;pointer-events:none}
+  /* 刚进榜的新行闪一下金色，让人一眼看见榜真的变了 */
+  .rank-row.fresh{animation:freshRow 1.8s ease-out}
+  @keyframes freshRow{0%{background:var(--yellow);transform:scale(1.02)}100%{background:var(--card);transform:scale(1)}}
+  @media (prefers-reduced-motion:reduce){
+    .live-dot{animation:none}
+    .rank-row.fresh{animation:none;outline:3px solid var(--yellow)}
+  }
+  .rank-ver{flex:none;margin:9px 0 0;text-align:center;color:var(--ink-soft);
+    font-size:11px;font-weight:700;opacity:.8}
+  /* 新版本小药丸：只在空闲时出现，点了才刷新，绝不打断一局游戏 */
+  #updatePill{position:fixed;left:50%;transform:translateX(-50%);z-index:60;display:none;
+    bottom:calc(18px + var(--bottom-pad));padding:12px 20px;border-radius:999px;
+    background:linear-gradient(180deg,#ffb3c6,var(--pink-deep));color:#fff;
+    border:3px solid #fff;font-size:15px;font-weight:900;white-space:nowrap;
+    box-shadow:0 0 0 2.5px var(--pink),0 5px 0 #c94f6e,0 14px 28px rgba(201,79,110,.45)}
+  #updatePill.show{display:block}
+  #updatePill:active{transform:translateX(-50%) translateY(3px)}
   /* 排行榜：标题区和翻页区固定，只有榜单滚动；右上角叉键一直可见好点 */
   #rankOverlay .sheet{display:flex;flex-direction:column;overflow:visible}
   #rankOverlay .rank-scroll{min-height:0;overflow:auto;padding-bottom:4px}
@@ -832,8 +865,13 @@ document.addEventListener('error',function(e){
     <button type="button" class="rank-close-x" id="rankCloseX" aria-label="关闭排行榜">✕</button>
     <div class="party plain">
       <h2 id="rankTitle" style="font-size:30px">🏆 挑战模式排行榜</h2>
-      <p class="reason">只有挑战模式的成绩会上榜哦 · 大家共享的前 100 名</p>
+      <p class="reason">只有挑战模式的成绩会上榜哦 · 大家看的是同一张榜，实时更新</p>
       <div class="logo-row" role="img" aria-label="Hearts2Hearts 团标"><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-cover" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-geo" width="100%" height="100%"></use></svg></span><span class="lr" aria-hidden="true"><svg class="logo-svg"><use href="#h2h-blob" width="100%" height="100%"></use></svg></span></div>
+    </div>
+    <div class="rank-live" id="rankLive">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span id="rankLiveText" role="status">实时更新中…</span>
+      <button type="button" id="rankRefreshBtn" aria-label="立刻刷新排行榜">↻ 刷新</button>
     </div>
     <div class="rank-scroll" id="rankScroll">
       <p class="rank-status" id="rankStatus" role="status"></p>
@@ -849,8 +887,10 @@ document.addEventListener('error',function(e){
         <button type="button" class="pager-btn next" id="rankNextBtn">下一页 ›</button>
       </div>
     </div>
+    <p class="rank-ver" id="rankVer"></p>
   </div>
 </div>
+<button type="button" id="updatePill">💗 有新版本啦，点我更新到最新</button>
 
 <script>
 "use strict";
@@ -1522,16 +1562,21 @@ function swingStick(e){
   setTimeout(function(){el.remove()},580);
 }
 
-/* ============ 排行榜（只收挑战模式，大家共享前 100 名） ============
+/* ============ 排行榜（只收挑战模式，大家共享前 100 名，实时更新） ============
    云端用 MantleDB 免费后端：每条成绩存一个 scores/<id>，免费版最多存 100 条。
    进一条清一条：新成绩够进前 100 时，先清掉云端最低分腾位置再传，
    整个榜永远保持最新前 100；不够进前 100 的不传，不拿低分挤掉高分。
-   打开排行榜时拉全量、排序取前 100 显示；云端连不上时回退本机记录并提示。
-   本机也存一份：提交时断网/榜满没传上的先记本机，下次打开排行榜自动补传。 */
+   实时更新：排行榜开着时每 6 秒自动拉一次云端最新榜（切回页面立刻拉），
+   有新成绩进榜会闪一下并显示同步时间，不用关掉重开。
+   云端是唯一准绳：显示只认云端那一份，本机旧榜不再混进来，
+   免得每台手机看的榜都不一样；只有自己还没传上云端的成绩
+   （标了 pending）会临时显示并自动补传，传上后就以云端为准。 */
 var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
 var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
 var CLOUD_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0';
+var GAME_VERSION='20261219-live-rank'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var RANK_POLL_MS=6000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
   return arr.sort(function(a,b){
@@ -1567,7 +1612,7 @@ function sanitizeEntry(e,fallbackId){
   var combo=Math.floor(Number(e.combo));
   combo=(isFinite(combo)&&combo>0)?Math.min(combo,hits):0;
   var date=(typeof e.date==='string'&&!isNaN(Date.parse(e.date)))?e.date:'';
-  return {id:id,name:name,avatar:avatar,score:score,hits:hits,perChar:perChar,targets:targets,combo:combo,date:date};
+  return {id:id,name:name,avatar:avatar,score:score,hits:hits,perChar:perChar,targets:targets,combo:combo,date:date,pending:e.pending===true};
 }
 function entryKey(e){
   return e.id?('id:'+e.id):('x:'+e.name+'|'+e.score+'|'+e.hits+'|'+e.date);
@@ -1594,10 +1639,12 @@ function loadRank(){
     var arr=raw?JSON.parse(raw):[];
     if(Array.isArray(arr)) stored=arr.map(function(e){ return sanitizeEntry(e); }).filter(Boolean);
   }catch(e){}
-  return mergeRank(stored,memRank||[]).slice(0,RANK_MAX);
+  var all=mergeRank(stored,memRank||[]);
+  /* 前 100 名照常，另把还没传上云端的自己的成绩留住，哪怕暂时排在 100 名外 */
+  return all.filter(function(e,i){ return i<RANK_MAX||e.pending; });
 }
 function saveRank(arr,entryId){
-  memRank=rankSort(arr.slice()).slice(0,RANK_MAX);
+  memRank=rankSort(arr.slice()).filter(function(e,i){ return i<RANK_MAX||e.pending; });
   try{
     localStorage.setItem(RANK_KEY, JSON.stringify(memRank));
     var back=JSON.parse(localStorage.getItem(RANK_KEY)||'[]');
@@ -1618,7 +1665,7 @@ function cloudFetch(url,opts){
     function(err){ clearTimeout(timer); throw err; });
 }
 function fetchCloudState(){
-  return cloudFetch(CLOUD_EXPORT,{method:'GET',cache:'no-store'}).then(function(r){
+  return cloudFetch(CLOUD_EXPORT+'?t='+Date.now(),{method:'GET',cache:'no-store'}) /* 带时间戳：微信等内置浏览器会缓存 GET，不带就会看到旧榜 */.then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return r.json();
   }).then(function(data){
@@ -1636,11 +1683,32 @@ function fetchCloudState(){
 function fetchCloudRank(){
   return fetchCloudState().then(function(state){ return state.entries; });
 }
+function pendingLocal(){
+  return loadRank().filter(function(e){ return e.id&&e.pending; });
+}
+/* 显示以云端为准：只额外带上自己还没传上去的成绩；
+   本机缓存顺手对齐云端，旧榜里已被清掉的成绩不再赖在自己手机上，
+   这样所有人打开看到的都是同一张榜。 */
+function cloudDisplay(cloud){
+  var cloudIds={};
+  cloud.forEach(function(e){ if(e.id) cloudIds[e.id]=1; });
+  var pending=pendingLocal().filter(function(e){ return !cloudIds[e.id]; });
+  var merged=mergeRank(cloud,pending);
+  saveRank(merged);
+  return merged;
+}
+function clearPending(id){
+  saveRank(loadRank().map(function(e){
+    if(e.id!==id) return e;
+    var c=Object.assign({},e); c.pending=false; return c;
+  }));
+}
 function postCloudEntry(entry){
+  var clean=Object.assign({},entry); delete clean.pending; /* pending 只是本机标记，不上云端 */
   return cloudFetch(CLOUD_BASE+'/scores/'+encodeURIComponent(entry.id),{
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(entry)
+    body:JSON.stringify(clean)
   }).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status);
     return true;
@@ -1760,7 +1828,7 @@ function announceRank(myScore,myHits){
     }
   }
   fetchCloudRank().then(function(cloud){
-    show(mergeRank(cloud,loadRank()),false);
+    show(cloudDisplay(cloud),false);
   },function(){
     var local=loadRank();
     if(local.length){ show(local,true); return; }
@@ -1781,6 +1849,7 @@ function submitRank(){
     perChar:Object.assign({},perCharHits), targets:selectedIds.slice(),
     combo:maxCombo, date:new Date().toISOString()
   });
+  entry.pending=true; /* 还没确认上云端之前先标着，断网了下次打开榜自动补传 */
   var btn=$('submitRankBtn');
   btn.disabled=true; btn.textContent='💗 正在放上排行榜…';
   if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
@@ -1807,19 +1876,21 @@ function submitRank(){
   }
   syncCloudEntry(entry).then(function(res){
     if(!res.posted){
+      clearPending(entry.id); /* 没够进前 100 就不再补传，榜上只留云端那一份 */
       /* 没够进前 100：不传云端，也不清别人的成绩 */
       finish('💗 '+name+' 这局第 '+res.rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！',res.cloud);
       return;
     }
     /* 等云端确认存好、再拉全榜算名次，然后打开榜高亮本人 */
     return fetchCloudRank().then(function(cloud){
-      var all=mergeRank(cloud,[entry]);
+      var all=cloudDisplay(cloud); /* 已上云端，pending 随之摘掉 */
       var rank=all.findIndex(function(e){ return e.id===entry.id; })+1;
       finish(rank<=RANK_MAX
         ? '🎉 '+name+' 上榜啦，目前第 '+rank+' 名，大家打开排行榜都能看到你！'
         : '💗 '+name+' 这局第 '+rank+' 名，还没进前 '+RANK_MAX+' 名，再来一局冲一冲！',all);
     },function(){
       /* 提交成功但拉榜失败：成绩已经在云端，别吓玩家 */
+      clearPending(entry.id);
       finish('🎉 '+name+' 上榜啦，大家打开排行榜都能看到你！',res.cloud);
     });
   },function(){
@@ -1846,13 +1917,21 @@ $('playerName').addEventListener('keydown',function(e){
   if(e.key==='Enter'){ e.preventDefault(); submitRank(); }
 });
 var rankFetchSeq=0;
+var rankLiveTimer=null, rankRefreshing=false, rankKnownIds=null, rankFreshIds={}, rankLastSig='';
 /* 排行榜分页：每页 10 名，前 100 名共 10 页 */
 var RANK_PAGE_SIZE=10;
 var rankEntries=[], rankPage=1;
 function rankTotalPages(){
   return Math.max(1,Math.ceil(rankEntries.length/RANK_PAGE_SIZE));
 }
-function renderRank(arr,focusMe){
+function rankSig(arr){
+  return (arr||[]).slice(0,RANK_MAX).map(function(e){
+    return entryKey(e)+':'+e.score+':'+e.hits+':'+e.name;
+  }).join('|');
+}
+function renderRank(arr,focusMe,keepView){
+  /* keepView：实时刷新时不跳页、不滚回顶部，玩家正看的那一页原地更新 */
+  var keepScroll=keepView?$('rankScroll').scrollTop:null;
   rankEntries=(arr||[]).slice(0,RANK_MAX);
   if(focusMe&&lastEntryId){
     /* 提交后自动打开榜：直接跳到本人所在页 */
@@ -1860,9 +1939,9 @@ function renderRank(arr,focusMe){
     if(idx>=0) rankPage=Math.floor(idx/RANK_PAGE_SIZE)+1;
   }
   rankPage=Math.min(Math.max(1,rankPage),rankTotalPages());
-  renderRankPage(focusMe);
+  renderRankPage(focusMe,keepScroll);
 }
-function renderRankPage(focusMe){
+function renderRankPage(focusMe,keepScroll){
   var list=$('rankList'), pager=$('rankPager');
   if(!rankEntries.length){
     pager.style.display='none';
@@ -1883,7 +1962,7 @@ function renderRankPage(focusMe){
       var c=charById(id); if(!c) return '';
       return '<span class="tg"><img class="ch-'+id+'" src="'+imgSrc(id)+'" alt="'+c.name+'" />'+c.name+' ×'+(Math.floor(Number(e.perChar&&e.perChar[id]))||0)+'</span>';
     }).join('');
-    return '<div class="rank-row'+(e.id&&e.id===lastEntryId?' me':'')+'">'
+    return '<div class="rank-row'+(e.id&&e.id===lastEntryId?' me':'')+(e.id&&rankFreshIds[e.id]?' fresh':'')+'">'
       +'<span class="no">'+(medals[i]||(i+1))+'</span>'
       +'<span class="ava">'+ava+'</span>'
       +'<span class="mid"><span class="rname">'+escapeHtml(e.name)+'</span>'
@@ -1901,13 +1980,18 @@ function renderRankPage(focusMe){
       +' aria-label="跳到第 '+p+' 页">'+p+'</button>';
   }
   $('rankPageMenu').innerHTML=picks;
+  var menuWasOpen=keepScroll!=null&&!$('rankPageMenu').hidden;
   closeRankPageMenu();
+  if(menuWasOpen){ /* 实时刷新别把玩家正开着的选页菜单关掉 */
+    $('rankPageMenu').hidden=false;
+    $('rankPageInfo').setAttribute('aria-expanded','true');
+  }
   /* 本人那一行滚到眼前高亮着，不用在这一页里翻找；翻页则回到页首 */
   var me=focusMe?list.querySelector('.rank-row.me'):null;
   if(me&&$('rankOverlay').classList.contains('show'))
     setTimeout(function(){ me.scrollIntoView({block:'center'}); },60);
   else
-    $('rankScroll').scrollTop=0;
+    $('rankScroll').scrollTop=(keepScroll!=null?keepScroll:0);
 }
 function goRankPage(p){
   var total=rankTotalPages();
@@ -1946,70 +2030,165 @@ document.addEventListener('click',function(e){
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape') closeRankPageMenu();
 });
-function openRank(prefetched,focusMe){
-  var seq=++rankFetchSeq;
-  var status=$('rankStatus');
-  if(!focusMe) rankPage=1;
-  $('rankOverlay').classList.add('show');
-  $('rankScroll').scrollTop=0;
-  if(Array.isArray(prefetched)){
-    status.textContent='';
-    renderRank(mergeRank(prefetched,loadRank()),focusMe);
-    return;
-  }
-  var local=loadRank();
-  if(local.length){
-    renderRank(local,focusMe);
-    status.textContent='正在拉取大家的排行榜…💗';
-  }else{
-    $('rankPager').style.display='none';
-    $('rankList').innerHTML='<div class="rank-empty">正在拉取大家的排行榜…💗</div>';
-    status.textContent='';
-  }
+function setLiveText(text,offline){
+  $('rankLiveText').textContent=text;
+  $('rankLive').classList.toggle('offline',!!offline);
+}
+function liveTimeText(prefix){
+  var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
+  return prefix+' · '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())+' 已同步';
+}
+/* 拉一次云端最新榜并原地更新：榜没变就不重画（不闪、不跳），
+   变了才重画并把新进榜的行闪一下；顺手补传自己断网时攒下的成绩。 */
+function refreshRank(manual){
+  if(rankRefreshing) return;
+  if(!$('rankOverlay').classList.contains('show')) return;
+  rankRefreshing=true;
+  $('rankRefreshBtn').classList.add('spinning');
+  if(manual) setLiveText('正在拉最新排行榜…💗');
   fetchCloudRank().then(function(cloud){
-    if(seq!==rankFetchSeq) return;
-    /* 本机有、云端还没有的成绩补传上去：断网时提交的、榜满时卡在本机的
-       高分，都在这次进榜（进一条清一条最低分）。
-       已经被清掉的低分不够进前 100，不再传回来占位置。 */
+    rankRefreshing=false;
+    $('rankRefreshBtn').classList.remove('spinning');
+    if(!$('rankOverlay').classList.contains('show')) return;
     var cloudIds={};
     cloud.forEach(function(e){ if(e.id) cloudIds[e.id]=1; });
-    var queue=local.filter(function(e){ return e.id&&!cloudIds[e.id]; })
+    var queue=pendingLocal().filter(function(e){ return !cloudIds[e.id]; })
       .filter(function(e){
         if(cloud.length<RANK_MAX) return true;
         return mergeRank(cloud,[e]).findIndex(function(x){ return x.id===e.id; })<RANK_MAX;
       })
       .slice(0,10);
-    status.textContent='';
-    renderRank(mergeRank(cloud,local),focusMe);
+    var display=cloudDisplay(cloud);
+    var sig=rankSig(display);
+    if(sig!==rankLastSig){
+      rankFreshIds={};
+      if(rankKnownIds){ /* 第一次拉到不算新进榜，之后新出现的才闪 */
+        display.slice(0,RANK_MAX).forEach(function(e){
+          if(e.id&&!rankKnownIds[e.id]) rankFreshIds[e.id]=1;
+        });
+      }
+      rankKnownIds={};
+      display.forEach(function(e){ if(e.id) rankKnownIds[e.id]=1; });
+      rankLastSig=sig;
+      $('rankStatus').textContent='';
+      renderRank(display,false,true);
+      setLiveText(liveTimeText(Object.keys(rankFreshIds).length?'🎉 有新成绩进榜啦':'实时更新中'));
+    }else{
+      setLiveText(liveTimeText('实时更新中'));
+    }
     if(!queue.length) return;
     var chain=Promise.resolve(), changed=false;
     queue.forEach(function(e){
       chain=chain.then(function(){
         return syncCloudEntry(e).then(function(res){
-          if(res.posted) changed=true;
+          if(!res.posted) clearPending(e.id); /* 没够格就别再补传了 */
+          changed=true;
         },function(){});
       });
     });
-    chain.then(function(){
-      if(!changed||seq!==rankFetchSeq) return;
-      /* 补传完再拉一次全榜，整个榜都更新成最新前 100 */
-      return fetchCloudRank().then(function(fresh){
-        if(seq!==rankFetchSeq) return;
-        renderRank(mergeRank(fresh,local),focusMe);
-      },function(){});
-    });
+    chain.then(function(){ if(changed) refreshRank(false); });
   },function(){
-    if(seq!==rankFetchSeq) return;
-    status.textContent='网络没连上，先给你看这台手机上的记录；联网后重新打开，就能看到大家的排行榜啦 💗';
-    renderRank(local,focusMe);
+    rankRefreshing=false;
+    $('rankRefreshBtn').classList.remove('spinning');
+    if(!$('rankOverlay').classList.contains('show')) return;
+    setLiveText('网络没连上，正在自动重试…',true);
+    if(!rankEntries.length){
+      var local=loadRank();
+      if(local.length){
+        $('rankStatus').textContent='网络没连上，先给你看这台手机上的记录；联网后会自动同步成大家的排行榜 💗';
+        renderRank(local,false,true);
+      }else{
+        $('rankList').innerHTML='<div class="rank-empty">网络没连上…💗<br>联网后会自动同步大家的排行榜</div>';
+      }
+    }
   });
 }
+function startRankLive(){
+  stopRankLive();
+  rankLiveTimer=setInterval(function(){
+    if(!$('rankOverlay').classList.contains('show')){ stopRankLive(); return; }
+    if(!document.hidden) refreshRank(false);
+  },RANK_POLL_MS);
+}
+function stopRankLive(){
+  if(rankLiveTimer){ clearInterval(rankLiveTimer); rankLiveTimer=null; }
+}
+function openRank(prefetched,focusMe){
+  ++rankFetchSeq;
+  if(!focusMe) rankPage=1;
+  rankKnownIds=null; rankFreshIds={}; rankLastSig='';
+  $('rankOverlay').classList.add('show');
+  $('rankScroll').scrollTop=0;
+  $('rankVer').textContent='版本 '+GAME_VERSION+' · 大家打开的都是同一张榜';
+  if(Array.isArray(prefetched)){
+    $('rankStatus').textContent='';
+    var display=cloudDisplay(prefetched);
+    rankLastSig=rankSig(display);
+    rankKnownIds={};
+    display.forEach(function(e){ if(e.id) rankKnownIds[e.id]=1; });
+    renderRank(display,focusMe);
+  }else{
+    var local=loadRank();
+    $('rankStatus').textContent='';
+    if(local.length){
+      renderRank(local,focusMe); /* 先给看本机缓存，最新榜马上拉回来替换 */
+    }else{
+      $('rankPager').style.display='none';
+      $('rankList').innerHTML='<div class="rank-empty">正在拉取大家的排行榜…💗</div>';
+    }
+  }
+  setLiveText('正在同步最新排行榜…💗');
+  startRankLive();
+  refreshRank(false); /* 就算有预拉的榜也再拉一次，保证看到的是此刻最新 */
+}
+$('rankRefreshBtn').addEventListener('click',function(){ refreshRank(true); });
+/* 切回这个页面、从后台回来，立刻同步，不等下一轮轮询 */
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden) refreshRank(false);
+});
+window.addEventListener('focus',function(){ refreshRank(false); });
+window.addEventListener('pageshow',function(){ refreshRank(false); });
+
+/* ============ 新版本自检（链接不用换，页面自己发现更新） ============
+   分享出去的还是同一个链接；浏览器缓存了旧页面时，旧页面会定期
+   偷看服务器上最新版的版本号（只读文件头一小段，不费流量），
+   发现新版就在空闲时弹小药丸，点一下就换到最新版——
+   绝不在打游戏/结算填名字时打断。 */
+var updateCheckAt=0, updateFound='';
+function maybeShowUpdate(){
+  if(!updateFound||playing||counting) return;
+  if($('resultOverlay').classList.contains('show')) return;
+  if($('rankOverlay').classList.contains('show')) return;
+  $('updatePill').classList.add('show');
+}
+function checkForUpdate(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  if(document.hidden) return;
+  var now=Date.now();
+  if(now-updateCheckAt<5*60*1000) return;
+  updateCheckAt=now;
+  fetch(location.pathname+'?_check='+now,{cache:'no-store',headers:{Range:'bytes=0-2047'}})
+    .then(function(r){ return (r.ok||r.status===206)?r.text():''; })
+    .then(function(html){
+      var m=/name="game-version" content="([^"]+)"/.exec(html||'');
+      if(m&&m[1]>GAME_VERSION){ updateFound=m[1]; maybeShowUpdate(); }
+    },function(){});
+}
+$('updatePill').addEventListener('click',function(){
+  if(playing||counting) return;
+  location.replace(location.pathname+'?v='+encodeURIComponent(updateFound||Date.now()));
+});
+setTimeout(checkForUpdate,2500);
+setInterval(checkForUpdate,5*60*1000);
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden) checkForUpdate();
+});
 function escapeHtml(s){
   return String(s).replace(/[&<>"']/g,function(ch){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
   });
 }
-$('rankCloseX').addEventListener('click',function(){ closeRankPageMenu(); $('rankOverlay').classList.remove('show'); });
+$('rankCloseX').addEventListener('click',function(){ closeRankPageMenu(); stopRankLive(); $('rankOverlay').classList.remove('show'); maybeShowUpdate(); });
 $('resultRankBtn').addEventListener('click',function(){ openRank(); });
 
 /* ============ 按钮 ============ */
@@ -2021,6 +2200,7 @@ function toSelect(){
   $('gameView').style.display='none';
   $('selectView').style.display='block';
   window.scrollTo({top:0});
+  if(typeof maybeShowUpdate==='function') maybeShowUpdate();
 }
 $('backBtn').addEventListener('click',toSelect);
 $('changeBtn').addEventListener('click',toSelect);
