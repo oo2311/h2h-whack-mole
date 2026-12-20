@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="game-version" content="20261220-rank-name-wrap" />
+<meta name="game-version" content="20261220-visit-count" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1601,7 +1601,7 @@ var RANK_KEY='h2h-whack-leaderboard-v1';
 var RANK_MAX=100;
 var CLOUD_BASE='https://mantledb.sh/v2/toktok-h2h-f45d2dda4ef0';
 var CLOUD_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0';
-var GAME_VERSION='20261220-rank-name-wrap'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var GAME_VERSION='20261220-visit-count'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
 var RANK_POLL_MS=6000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
@@ -1709,6 +1709,51 @@ function fetchCloudState(){
 function fetchCloudRank(){
   return fetchCloudState().then(function(state){ return state.entries; });
 }
+/* ============ 被点击次数（只在后台记，页面上不显示） ============
+   和排行榜同一个云端、单独一个空间，不占排行榜的 100 条位置。
+   每次打开页面悄悄记 1 次，妈咪想知道时问胖胖查云端总数；
+   计数拆成 20 个小格子随机记一格，两个人同一秒点开也不容易
+   互相盖掉，总数 = 20 格相加。从这个版本上线起开始数，
+   之前的点击没法倒查。记不上也不打扰玩家玩游戏。 */
+var VISIT_BASE='https://mantledb.sh/v2/toktok-h2h-visits-7c41e9a2';
+var VISIT_EXPORT='https://mantledb.sh/v2/export/toktok-h2h-visits-7c41e9a2';
+var VISIT_SHARDS=20;
+var visitCounted=false;
+function countVisit(){
+  if(visitCounted) return;
+  visitCounted=true;
+  cloudFetch(VISIT_EXPORT+'?t='+Date.now(),{method:'GET',cache:'no-store'})
+  .then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  }).then(function(data){
+    var entries=(data&&data.entries&&typeof data.entries==='object')?data.entries:{};
+    var counts=[];
+    for(var i=0;i<VISIT_SHARDS;i++){
+      var e=entries['visits/s'+i];
+      var n=e?Math.floor(Number(e.count)):0;
+      if(!isFinite(n)||n<0) n=0;
+      if(n>10000000) n=10000000;
+      counts.push(n);
+    }
+    var shard=Math.floor(Math.random()*VISIT_SHARDS);
+    function post(s){
+      return cloudFetch(VISIT_BASE+'/visits/s'+s,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({count:counts[s]+1})
+      }).then(function(r){
+        if(!r.ok) throw new Error('HTTP '+r.status);
+        return true;
+      });
+    }
+    return post(shard).then(null,function(){
+      /* 记这格失败就换一格再记一次；还失败这次就不记了，不打扰玩家 */
+      return post((shard+1)%VISIT_SHARDS);
+    });
+  }).then(null,function(){});
+}
+countVisit();
 function pendingLocal(){
   return loadRank().filter(function(e){ return e.id&&e.pending; });
 }
