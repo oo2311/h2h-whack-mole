@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="game-version" content="20261220-visit-count-rank1000" />
+<meta name="game-version" content="20261220-visit-count-rank1000-plays" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1262,7 +1262,10 @@ function countdownThenPlay(){
     i++;
     if(i>=steps.length){
       clearInterval(countdownTimer); cd.style.display='none'; counting=false;
-      playing=true; scheduleSpawn(140); startTick();
+      playing=true;
+      countPlayer(); /* 开局时没记上的累计玩家在这里补记，已记过的设备不会重复记 */
+      countPlay(); /* 游玩次数：倒计时结束真正开打记一局，页面不显示 */
+      scheduleSpawn(140); startTick();
     }else{
       cd.textContent=steps[i];
       cd.classList.remove('pop'); void cd.offsetWidth; cd.classList.add('pop');
@@ -1614,7 +1617,7 @@ function cloudBase(shard){
 function cloudExport(shard){
   return 'https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0'+(shard?'-s'+shard:'');
 }
-var GAME_VERSION='20261220-visit-count-rank1000'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var GAME_VERSION='20261220-visit-count-rank1000-plays'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
 var RANK_POLL_MS=10000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
@@ -1821,6 +1824,30 @@ function countPlayer(){
     }).then(null,function(){
       playerCountAttempted=false; /* 这次没记上，下一局再试 */
     });
+  }catch(e){}
+}
+/* ============ 游玩次数（只在后台记，页面上不显示） ============
+   和 BBNEXDO飞行棋一样的记法：一局写一条 g-<随机号> 进云端，
+   不带名字、不带设备号，只带时间和模式（m=regular 常规 /
+   m=challenge 挑战），想分模式数也行。拆成 256 个空间
+   （toktok-h2h-games1-9e27b4-s0 … -s255），按随机号哈希分片，
+   每片最多 100 条，一共能记 25600 局。妈咪想知道玩了多少次时，
+   胖胖把 256 片 export（https://mantledb.sh/v2/export/ 加空间名）
+   里 g- 开头的条数加起来就是。从这个版本上线起开始数，
+   之前的局数没法倒查。倒计时没走完就退出/重开的不算一局；
+   重新开始、再来一局都算新的一局。记不上不打扰玩家。 */
+var PLAY_SHARDS=256;
+function countPlay(){
+  try{
+    var key='g-'+Date.now().toString(36);
+    for(var i=0;i<10;i++) key+='0123456789abcdefghijklmnopqrstuvwxyz'.charAt(Math.floor(Math.random()*36));
+    var hash=0;
+    for(var j=0;j<key.length;j++) hash=(hash*31+key.charCodeAt(j))>>>0;
+    cloudFetch('https://mantledb.sh/v2/toktok-h2h-games1-9e27b4-s'+(hash%PLAY_SHARDS)+'/'+key,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({t:Date.now(),m:modeKey})
+    }).then(null,function(){});
   }catch(e){}
 }
 function pendingLocal(){
