@@ -1,0 +1,14 @@
+name: daily-stats
+on:
+  schedule: [{cron: '59 15 * * *'}]
+  workflow_dispatch:
+permissions: {contents: write}
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 stats/count_stats.py
+      - run: |
+          git config user.name stats-bot; git config user.email stats@users.noreply.github.com
+          git add stats/stats_daily.jsonl; git diff --cached --quiet || git commit -m "daily stats"; git push
