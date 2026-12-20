@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="game-version" content="20261220-visit-count-rank1000-plays" />
+<meta name="game-version" content="20261220-no-rank-off-board" />
 <link rel="icon" href="data:," />
 <title>톡톡Hearts2Hearts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1617,7 +1617,7 @@ function cloudBase(shard){
 function cloudExport(shard){
   return 'https://mantledb.sh/v2/export/toktok-h2h-f45d2dda4ef0'+(shard?'-s'+shard:'');
 }
-var GAME_VERSION='20261220-visit-count-rank1000-plays'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
+var GAME_VERSION='20261220-no-rank-off-board'; /* 每次发布新版记得改这里和 head 里的 game-version，旧页面靠它发现新版本 */
 var RANK_POLL_MS=10000; /* 排行榜开着时多久自动拉一次最新榜 */
 var memRank=null; /* 浏览器不让存时先记在内存里，至少这一页能看见自己上榜 */
 function rankSort(arr){
@@ -1968,7 +1968,7 @@ function buildAvatarPicker(){
     blip(880,.07,'sine',.05);
   }
 }
-/* 打完先告诉她这局能不能上榜、大概第几名（还没填名字的时候就说，
+/* 打完先告诉她这局能不能上榜（还没填名字的时候就说，上榜了才写第几名，没上榜不写名次，
    不用等提交完才知道）；名次按云端全榜算，断网就按本机记录估，
    本机也没有记录时只说提交后会告诉她名次，不乱报上榜。 */
 var rankVerdictSeq=0;
@@ -2002,12 +2002,12 @@ function announceRank(myScore,myHits){
       title.className='rf-title';
       title.textContent='🏆 填一下名字存成绩';
       verdict.className='rank-verdict';
-      verdict.textContent='💗 这局目前第 '+rank+' 名，成绩会存好，再冲进前 '+RANK_SHOW+' 就能在排行榜上看见啦！';
+      verdict.textContent='💗 这局还没上榜，成绩会存好，再冲进前 '+RANK_SHOW+' 就能在排行榜上看见啦！';
       verdict.style.display='block';
     }else{
       title.className='rf-title';
       verdict.className='rank-verdict miss';
-      verdict.textContent='💗 这局排第 '+rank+' 名，还没进前 '+RANK_SHOW+' 名，再冲一冲就能上榜啦！';
+      verdict.textContent='💗 这局还没进前 '+RANK_SHOW+' 名，再冲一冲就能上榜啦！';
       title.textContent='🏆 填一下名字，再来一局冲榜吧';
       verdict.style.display='block';
     }
@@ -2020,7 +2020,7 @@ function announceRank(myScore,myHits){
     if(seq!==rankVerdictSeq||rankSubmitted) return;
     title.className='rf-title';
     title.textContent='🏆 填一下排行榜';
-    verdict.textContent='🏆 挑战模式的成绩可以上排行榜，填名字放上去，提交后会告诉你第几名哦！';
+    verdict.textContent='🏆 挑战模式的成绩可以上排行榜，填名字放上去，上榜了会告诉你第几名哦！';
     verdict.style.display='block';
   });
 }
@@ -2063,7 +2063,7 @@ function submitRank(){
     if(!res.posted){
       clearPending(entry.id); /* 没够进前 1000 就不再补传，榜上只留云端那一份 */
       /* 没够进前 1000：不传云端，也不清别人的成绩 */
-      finish('💗 '+name+' 这局第 '+res.rank+' 名，还没进前 '+RANK_SHOW+' 名，再来一局冲一冲！',res.cloud);
+      finish('💗 '+name+' 这局还没进前 '+RANK_SHOW+' 名，再来一局冲一冲！',res.cloud);
       return;
     }
     /* 等云端确认存好、再拉全榜算名次，然后打开榜高亮本人 */
@@ -2073,7 +2073,7 @@ function submitRank(){
       finish(rank>=1&&rank<=RANK_SHOW
         ? '🎉 '+name+' 上榜啦，目前第 '+rank+' 名，大家打开排行榜都能看到你！'
         : (rank>RANK_SHOW&&rank<=RANK_MAX
-          ? '🎉 '+name+' 成绩存好啦，目前第 '+rank+' 名，冲进前 '+RANK_SHOW+' 就能在排行榜上看见啦！'
+          ? '🎉 '+name+' 成绩存好啦，冲进前 '+RANK_SHOW+' 就能在排行榜上看见啦！'
           : '💗 '+name+' 这局还没进前 '+RANK_SHOW+' 名，再来一局冲一冲！'),all);
     },function(){
       /* 提交成功但拉榜失败：成绩已经在云端，别吓玩家 */
@@ -2081,7 +2081,7 @@ function submitRank(){
       finish('🎉 '+name+' 成绩存好啦！',res.cloud);
     });
   },function(){
-    finish('💗 '+name+' 的成绩先记在这台手机上了（本机第 '+localRank+' 名），'
+    finish('💗 '+name+' 的成绩先记在这台手机上了'+(localRank>=1&&localRank<=RANK_SHOW?'（本机第 '+localRank+' 名）':'')+'，'
       +'网络恢复后打开一次排行榜，就会自动同步给大家看哦',null);
   });
 }
