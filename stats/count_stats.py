@@ -36,10 +36,13 @@ def main():
  # Re-running a recorded date replaces that row instead of duplicating it.
  if rows and rows[-1].get('date')==today: rows.pop()
  prev=rows[-1] if rows else {'players_total':0,'games_total':0,'visits_total':0}
+ # Backfilled rows may have visits_total null: visits have no per-visit
+ # timestamps, so they cannot be split by day for those early rows.
+ prev_visits=prev.get('visits_total')
  # Refuse snapshots built on failed reads: fail loudly, never write 0s.
- if failed>38 or (failed and (players<prev['players_total'] or games<prev['games_total'] or visits<prev['visits_total'])):
+ if failed>38 or (failed and (players<prev['players_total'] or games<prev['games_total'] or (prev_visits is not None and visits<prev_visits))):
   print(f'ERROR: {failed} shard reads failed, snapshot not written',file=sys.stderr); sys.exit(1)
- row={'date':today,'players_today':max(0,players-prev['players_total']),'games_today':max(0,games-prev['games_total']),'visits_today':max(0,visits-prev['visits_total']),'players_total':players,'games_total':games,'visits_total':visits,'failed_shards':failed}
+ row={'date':today,'players_today':max(0,players-prev['players_total']),'games_today':max(0,games-prev['games_total']),'visits_today':None if prev_visits is None else max(0,visits-prev_visits),'players_total':players,'games_total':games,'visits_total':visits,'failed_shards':failed}
  rows.append(row)
  open(path,'w').write('\n'.join(json.dumps(r,ensure_ascii=False) for r in rows)+'\n'); print(row)
 if __name__=='__main__': main()
