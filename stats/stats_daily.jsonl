@@ -2,3 +2,4 @@
 {"date": "2026-12-21", "players_today": 22, "games_today": 147, "visits_today": null, "players_total": 50, "games_total": 212, "visits_total": null, "note": "backfilled from entry timestamps; visits cannot be split by day"}
 {"date": "2026-12-22", "players_today": 6, "games_today": 44, "visits_today": null, "players_total": 56, "games_total": 256, "visits_total": 146, "failed_shards": 0}
 {"date": "2026-12-23", "players_today": 2, "games_today": 3, "visits_today": null, "players_total": 58, "games_total": 259, "visits_total": null, "visits_total_at_run": 152, "failed_shards": 0}
+{"date": "2026-12-24", "players_today": 2, "games_today": 4, "visits_today": null, "players_total": 60, "games_total": 263, "visits_total": null, "visits_total_at_run": 154, "failed_shards": 0}
