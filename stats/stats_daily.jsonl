@@ -8,3 +8,4 @@
 {"date": "2026-12-27", "players_today": 1, "games_today": 2, "visits_today": null, "players_total": 67, "games_total": 277, "visits_total": null, "visits_total_at_run": 172, "failed_shards": 0}
 {"date": "2026-12-28", "players_today": 1, "games_today": 2, "visits_today": null, "players_total": 68, "games_total": 279, "visits_total": null, "visits_total_at_run": 173, "failed_shards": 0}
 {"date": "2026-12-29", "players_today": 2, "games_today": 10, "visits_today": null, "players_total": 70, "games_total": 289, "visits_total": null, "visits_total_at_run": 181, "failed_shards": 0}
+{"date": "2026-12-30", "players_today": 0, "games_today": 4, "visits_today": null, "players_total": 70, "games_total": 293, "visits_total": null, "visits_total_at_run": 188, "failed_shards": 0}
